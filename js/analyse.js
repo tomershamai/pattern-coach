@@ -38,7 +38,7 @@ export async function analyseGame(game, engine, { onProgress, cancelled } = {}) 
       if (loss >= COSTLY && best.pv[0] !== uci) {
         const wBefore = winPct(best.score);
         events.push({ id: `${game.id}#${i}`, gameId: game.id, ply: i, fen: m.before, uci, loss: Math.round(loss * 10) / 10,
-          best: { score: best.score, pv: best.pv.slice(0, 8) }, reply: { score: reply.score, pv: reply.pv.slice(0, 8) },
+          best: { score: best.score, pv: best.pv.slice(0, 10) }, reply: { score: reply.score, pv: reply.pv.slice(0, 10) },
           ...classify(m.before, uci, best, reply), spent, fast, low, threwWin: wBefore >= 80 && wBefore - loss < 55 });
       }
     } else if (loss < 2 && i >= 10 && !recapture && good.length < 2 && i % 7 === 3) {

@@ -62,3 +62,45 @@ test('PGN upload', () => {
 test('missed questions come back tomorrow, solved ones later', () => {
   const d = 86400e3; assert.equal(grade(null, 'a', false, 0).due, d); const a = grade(null, 'a', true, 0); assert.equal(a.due, 3 * d); assert.equal(grade(a, 'a', true, 0).due, 7 * d); assert.equal(grade(a, 'a', false, 0).due, d);
 });
+
+import { resort } from '../js/core.js';
+import { rebase, ranking } from '../js/focus.js';
+const ev = (fen, uci, best, reply, b = 100, r = 100) => { const x = { fen, uci, pattern: 'opening', best: { score: { cp: b }, pv: best }, reply: { score: { cp: r }, pv: reply } }; return resort(x); };
+test('catch-alls are re-sorted by cause (real positions)', () => {
+  assert.equal(ev('rnbqkbnr/pp1ppppp/8/2p4Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2', 'g8h6', ['e7e6'], ['h5c5', 'b8c6', 'b1c3']).pattern, 'lost_pawn');
+  const w = ev('rnb1kb1r/p1ppqppp/1p3n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R w KQkq - 2 5', 'g5f7', ['c4f7', 'e8d8', 'f7b3', 'd8e8', 'g5f7'], ['d7d5', 'c4d5', 'f6d5', 'f7h8']);
+  assert.equal(w.pattern, 'wrong_capture'); assert.match(explain(w), /wrong piece/);
+  assert.equal(ev('8/p1r4p/5PP1/1k4K1/8/8/8/8 b - - 0 42', 'a7a5', ['h7g6'], ['g6g7', 'c7c5']).pattern, 'passed_pawn');
+  assert.equal(ev('r2k1b1r/pp4pp/2n1Qn2/1qp3N1/3p4/3P3P/PPPB1PP1/R3K2R b KQ - 2 14', 'b5b2', ['c5c4', 'e1g1'], ['e1g1', 'b2c2']).why, 'grab');
+});
+test('no evidence means unsorted, not opening or endgame', () => {
+  assert.equal(ev('rn1qkb1r/p1p2ppp/1p1p1n2/4p1N1/2B1P1b1/2N5/PPPP1PPP/R1BQK2R w KQkq - 2 6', 'f2f3', ['c4f7', 'e8d7', 'f2f3', 'g4h5', 'd2d4', 'e5d4', 'c3e2', 'd8e7'], ['g4h5', 'd2d4', 'b8d7', 'h2h4', 'e5d4', 'd1d4']).pattern, 'drift');
+  assert.equal(ev('2k5/pp3p1p/8/3rBK2/4P3/P4N2/P5PP/7n b - - 0 23', 'd5d7', ['d5a5'], ['e5d4']).pattern, 'drift');
+});
+test('one messy game cannot top the ranking', () => {
+  const messy = [game(1, Array(10).fill('passed_pawn')), ...run(2, 12, i => i % 2 ? ['hung_piece'] : [])];
+  assert.equal(ranking(messy)[0].pattern, 'hung_piece');
+});
+test('old focus on a catch-all is dropped, others keep their start', () => {
+  assert.equal(rebase({ focus: { pattern: 'endgame', since: 5, baseline: {} } }, old).focus, null);
+  const k = rebase({ focus: { pattern: 'hung_piece', since: 30, baseline: {} } }, old).focus; assert.equal(k.since, 30); assert.equal(k.baseline.inGames, 30);
+});
+
+import { lesson, lessonLine, lessonThreat } from '../js/ideas.js';
+test('ideas: fork, opened line, pinned defender, mate (real positions)', () => {
+  const L = (fen, uci, best, reply, pattern) => lesson({ fen, uci, pattern, best: { score: { cp: 0 }, pv: best }, reply: { score: { cp: 300 }, pv: reply } });
+  const f = L('r7/ppk2R2/8/8/3Pp1b1/N1P1q3/PPKN4/8 b - - 3 35', 'c7b6', ['c7d8'], ['a3c4', 'b6a6', 'c4e3'], 'walked_into_tactic');
+  assert.match(f.bad, /fork: the knight attacks your king on b6/) ; assert.equal(f.cue[0], 'Fork');
+  const o = L('r2qk1r1/4bp1p/p2p3p/1P1Np3/3nP1b1/3B1N2/PP3PPP/R2Q1RK1 w q - 1 14', 'f3d4', ['d3e2'], ['g4d1', 'f1d1'], 'left_undefended');
+  assert.match(o.bad, /Moving the knight opened the line between their bishop on g4 and your queen on d1/);
+  const p = L('4nb1r/ppk2Npp/2n5/2p5/3p4/3P3P/P1RBKPP1/7R b - - 0 19', 'c6b4', ['h8g8'], ['d2b4', 'c7b8'], 'hung_piece');
+  assert.match(p.bad, /pawn on c5 looks like it protects it, but it is pinned/); assert.match(p.good, /rook was under attack on h8/);
+  assert.match(lessonLine('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', ['d1d8']).good, /can't leave the last row/);
+});
+test('ideas: a plain recapture is not called winning a piece', () => {
+  const l = lesson({ fen: 'rn1qkb1r/ppp2ppp/3p1nb1/4p3/2B1P1P1/2N2N1P/PPPP1P2/R1BQK2R w KQkq - 1 7', uci: 'f3g5', pattern: 'lost_pawn', best: { score: { cp: 66 }, pv: ['d2d3'] }, reply: { score: { cp: 166 }, pv: ['h7h6', 'g5f3', 'f6e4', 'c3e4', 'g6e4'] } });
+  assert.equal(l.bad, null);
+});
+test('ideas: en passant does not break the explanation', () => {
+  assert.ok(lesson({ fen: '4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1', uci: 'e2e4', pattern: 'lost_pawn', best: { score: { cp: 0 }, pv: ['e1d2'] }, reply: { score: { cp: 100 }, pv: ['d4e3'] } }));
+});

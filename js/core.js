@@ -3,6 +3,7 @@ import { Chess } from '../vendor/chess.js';
 
 export const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 export const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+export const RULES_VERSION = 2; // raise when classify() changes, so saved games are re-sorted
 export const COSTLY = 10; // win-chance points lost before a move counts as costly
 
 export const PATTERNS = {
@@ -15,10 +16,22 @@ export const PATTERNS = {
   missed_capture: { title: 'Missing free pieces', short: 'Missed free pieces', habit: 'On every turn, scan their pieces first: is anything undefended?' },
   missed_tactic: { title: 'Missing your own tactics', short: 'Missed tactics', habit: 'On every turn, check your forcing moves first: checks, captures, threats.' },
   missed_mate:  { title: 'Missing checkmate', short: 'Missed mate', habit: 'When their king is exposed, look at every check before anything else.' },
-  endgame:      { title: 'Endgame slips', short: 'Endgame slips', habit: 'In endgames, bring your king forward and count the pawn races.' },
-  opening:      { title: 'Opening slips', short: 'Opening slips', habit: 'Early on: develop a new piece, fight for the centre, castle.' },
-  drift:        { title: 'Quiet mistakes', short: 'Quiet mistakes', habit: 'No single cause. These usually fade as the other patterns improve.', noFocus: true },
+  wrong_capture: { title: 'Missing the right capture', short: 'Missed captures', habit: 'When pieces can be taken, compare every capture before choosing: which one leaves you better off?' },
+  lost_pawn:    { title: 'Giving away pawns', short: 'Dropped pawns', habit: 'Before you move, check your pawns too: which one can they take for free?' },
+  king_exposed: { title: 'Leaving your king open', short: 'Open king', habit: 'Before you move, count the checks they will have. Close the door first.' },
+  passed_pawn:  { title: 'Losing the pawn race', short: 'Pawn races', habit: 'When a pawn is close to queening, count moves: can it be stopped, and who queens first?' },
+  opening:      { title: 'Breaking opening basics', short: 'Opening basics', habit: 'Early on: develop a new piece each move, keep the queen home, castle.' },
+  endgame:      { title: 'Passive endgame play', short: 'Passive endgames', habit: 'In endgames, use your king and push your passed pawns.' },
+  drift:        { title: 'Unsorted mistakes', short: 'Unsorted', habit: 'These cost you, but no clear cause was found. They are never picked as your focus.', noFocus: true },
 };
+
+// Version 1 filed anything it couldn't name under these. Re-sort them with the current rules.
+const CATCH_ALL = ['endgame', 'opening', 'drift'];
+export function resort(e) {
+  if (!CATCH_ALL.includes(e.pattern)) return e;
+  const { pattern, promo, why, side, square, piece, ...rest } = e;
+  return { ...rest, ...classify(e.fen, e.uci, e.best, e.reply) };
+}
 
 // Score objects are { cp } or { mate }, from the side to move's point of view.
 export function winPct(s) {
@@ -63,14 +76,17 @@ export function flipTurn(fen) {
 // Material change for the side to move after following an engine line.
 export function walkLine(fen, pv, max = 7) {
   const ch = new Chess(fen), me = ch.turn();
-  let bal = 0, promo = false;
+  let bal = 0, promo = false, last = null;
   for (let i = 0; i < pv.length; i++) {
     let m; try { m = play(ch, pv[i]); } catch { break; }
     const gain = (m.captured ? VAL[m.captured] : 0) + (m.promotion ? VAL[m.promotion] - 1 : 0);
     if (i >= max && !m.captured) break;       // finish a capture sequence, then stop
     bal += m.color === me ? gain : -gain;
     if (m.promotion && m.color === me) promo = true;
+    last = m;
   }
+  // The line can stop in the middle of a trade: count the recapture too.
+  if (last?.captured) { const g = seeSquare(ch, last.to); bal += last.color === me ? -g : g; }
   return { bal, promo };
 }
 
@@ -105,7 +121,7 @@ export function classify(fen, uci, best, reply) {
       return { pattern: already ? 'ignored_threat' : 'left_undefended', ...base };
     }
     if (line.bal - won >= 2) {
-      if (line.promo && isEndgame(before)) return { pattern: 'endgame', promo: true };
+      if (line.promo && isEndgame(before)) return { pattern: 'passed_pawn', side: 'them' };
       return { pattern: 'walked_into_tactic', lost: line.bal - won };
     }
   }
@@ -116,9 +132,66 @@ export function classify(fen, uci, best, reply) {
     const line = walkLine(fen, best.pv);
     if (line.bal - won >= 2 && !(line.promo && isEndgame(before))) return { pattern: 'missed_tactic', gain: line.bal };
   }
-  if (isEndgame(before)) return { pattern: 'endgame' };
-  if (Number(fen.split(' ')[5]) <= 10) return { pattern: 'opening' };
-  return info;
+  return finer(before, after, m, won, best, reply) || info;
+}
+
+// Smaller mistakes. Each needs its own evidence; with none, the move stays unsorted.
+function finer(before, after, m, won, best, reply) {
+  const fen = before.fen(), aFen = after.fen(), me = before.turn(), end = isEndgame(before);
+  const theirs = walkLine(aFen, reply.pv), mine = best.pv.length ? walkLine(fen, best.pv) : { bal: 0 };
+  const bm = best.pv[0] && play(new Chess(fen), best.pv[0]);
+
+  const r = reply.pv[0] && play(new Chess(aFen), reply.pv[0]);
+
+  // A pawn queens, or could have.
+  if (end && theirs.promo && !mine.promo) return { pattern: 'passed_pawn', side: 'them' };
+  if (end && mine.promo) return { pattern: 'passed_pawn', side: 'you' };
+
+  if (end && r?.piece === 'p' && !r.captured && isPassed(after, r.to, other(me)) && (me === 'w' ? r.to[1] <= '4' : r.to[1] >= '6')) return { pattern: 'passed_pawn', side: 'runs' };
+
+  // They get check after check.
+  const c = new Chess(aFen); let checks = 0;
+  reply.pv.slice(0, 5).forEach((u, i) => { try { const x = play(c, u); if (i % 2 === 0 && /[+#]/.test(x.san)) checks++; } catch { /* line ended */ } });
+  if (checks >= 2) return { pattern: 'king_exposed', checks };
+
+  // A pawn falls.
+  if (r?.captured === 'p' && r.to !== m.to && theirs.bal - won >= 1) return { pattern: 'lost_pawn', square: r.to };
+
+  // The best move was a different capture.
+  if (bm?.captured) {
+    if (m.captured && bm.to === m.to) return { pattern: 'wrong_capture', why: 'piece', square: m.to };
+    if (mine.bal - won >= 1 || VAL[bm.captured] >= 3) return { pattern: 'wrong_capture', why: 'missed', square: bm.to, piece: bm.captured };
+  }
+
+  const move = Number(fen.split(' ')[5]);
+  if (move <= 15 && !end && m.piece === 'q' && m.captured === 'p') return { pattern: 'opening', why: 'grab' };
+  if (theirs.bal - won >= 1 && reply.pv.length > 2) return { pattern: 'lost_pawn', why: 'later' };
+  if (move <= 12 && !end) {
+    if (r?.piece === 'p' && !r.promotion) {
+      const c2 = new Chess(aFen); play(c2, reply.pv[0]);
+      const hit = c2.board().flat().find(q => q && q.color === me && 'nbrq'.includes(q.type) && c2.attackers(q.square, other(me)).includes(r.to));
+      if (hit) return { pattern: 'opening', why: 'chased', piece: hit.type };
+    }
+    const home = me === 'w' ? '1' : '8', minors = ['b', 'c', 'f', 'g'].filter(f => { const p = before.get(f + home); return p && p.color === me && 'nb'.includes(p.type); }).length;
+    if (m.piece === 'q' && !m.captured && minors >= 2) return { pattern: 'opening', why: 'queen' };
+    if (m.piece === 'k' && !/O-O/.test(m.san) && /[kq]/i.test(fen.split(' ')[2].replace(me === 'w' ? /[a-z]/g : /[A-Z]/g, '')) && !before.inCheck()) return { pattern: 'opening', why: 'king' };
+    if (bm && /O-O/.test(bm.san)) return { pattern: 'opening', why: 'castle' };
+    if ('nbr'.includes(m.piece) && !m.captured && m.from[1] !== home && minors >= 2 && !before.isAttacked(m.from, other(me))) return { pattern: 'opening', why: 'twice' };
+    if (m.piece === 'p' && 'abgh'.includes(m.from[0]) && !m.captured && minors >= 2 && bm && 'nbd'.includes(bm.piece)) return { pattern: 'opening', why: 'edge' };
+  }
+  if (end && bm) {
+    if (bm.piece === 'k' && m.piece !== 'k') return { pattern: 'endgame', why: 'king' };
+    if (bm.piece === 'p' && isPassed(before, bm.from, me)) return { pattern: 'endgame', why: 'push' };
+  }
+  return null;
+}
+export function isPassed(ch, sq, me) {
+  const f = sq.charCodeAt(0), r = Number(sq[1]), up = me === 'w' ? 1 : -1;
+  for (let q = r + up; q >= 1 && q <= 8; q += up) for (const g of [f - 1, f, f + 1]) {
+    if (g < 97 || g > 104) continue; const p = ch.get(String.fromCharCode(g) + q);
+    if (p?.type === 'p' && p.color !== me) return false;
+  }
+  return true;
 }
 
 // Your pieces the opponent could win right now by capturing (empty = nothing).
@@ -158,7 +231,12 @@ export function explain(ev) {
     case 'missed_mate': return ev.mate === 1 ? `You had checkmate in one: ${b}.` : `You had a forced checkmate in ${ev.mate}, starting with ${b}.`;
     case 'missed_capture': return `Their ${lost} on ${ev.square} could be won. ${b} takes it and comes out ${pts(ev.gain)} ahead.`;
     case 'missed_tactic': return `${b} started a sequence that wins material: ${sanLine(fen, best.pv).join(' ')}.`;
-    case 'endgame': return ev.promo ? `${played} lets one of their pawns become a queen.${better}` : `${played} made this endgame harder.${better}`;
-    default: return `${played} gave away part of your position without losing a piece at once.${better}`;
+    case 'passed_pawn': return ev.side === 'runs' ? `After ${played}, nothing stops ${r}: their passed pawn is on its way.${better}` : ev.side === 'them' ? `After ${played}, one of their pawns gets through and becomes a queen: ${sanLine(aFen, reply.pv, 8).join(' ')}.${better}` : `You could have queened a pawn: ${sanLine(fen, best.pv, 8).join(' ')}.`;
+    case 'king_exposed': return `${played} leaves your king open to a run of checks: ${sanLine(aFen, reply.pv).join(' ')}.${better}`;
+    case 'lost_pawn': return ev.why === 'later' ? `${played} costs you a pawn: ${sanLine(aFen, reply.pv).join(' ')}.${better}` : `After ${played}, they can take your pawn on ${ev.square} with ${r}.${better}`;
+    case 'wrong_capture': return ev.why === 'piece' ? `Taking on ${ev.square} was right, but with the wrong piece. ${b} was the way to do it.` : `You had a better capture: ${b}, taking the ${NAME[ev.piece]} on ${ev.square}.`;
+    case 'opening': return { grab: `${played} grabs a pawn with your queen while they get the attack.`, chased: `${played} lets them push ${r}, which hits your ${NAME[ev.piece]} and gains time.`, queen: `${played} brings your queen out while your knights and bishops are still at home.`, king: `${played} gives up your right to castle.`, castle: `It was time to get your king safe by castling.`, twice: `${played} moves the same ${mine} again while other pieces are still at home.`, edge: `${played} spends a move on the side while your pieces are still at home.` }[ev.why] + better;
+    case 'endgame': return (ev.why === 'king' ? `Your king was needed here.` : `You had a passed pawn ready to run.`) + better;
+    default: return `${played} made your position worse, but no single cause stands out.${better}`;
   }
 }

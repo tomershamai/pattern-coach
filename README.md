@@ -14,9 +14,11 @@ In this folder run `python serve.py`, then open http://localhost:8000. Opening i
 ## How it decides
 - A move is costly when it drops your winning chances by 10 points or more, confirmed by a deeper second look from Stockfish.
 - Each costly move gets one pattern name from fixed rules in `js/core.js`.
-- Patterns are ranked by winning chances lost per game over your last 30 checked games.
-- The top one becomes the focus. It is cleared when, over at least 20 new games, it happens at 60% of its old rate or less and the drop is unlikely (under 10%) to be luck. All these numbers are in `RULES` in `js/focus.js`.
+- Patterns are ranked by winning chances lost over your last 30 checked games. Each game counts once per pattern, by its worst case, so one messy game can't decide the ranking.
+- A category needs its own evidence. If nothing fits, the move is "unsorted" and never becomes the focus.
+- The top one becomes the focus. It is cleared when, over at least 20 new games, it shows up in 60% as many games as before or fewer, and the drop is unlikely (under 15%) to be luck. All these numbers are in `RULES` in `js/focus.js`.
 - A cleared pattern can return if it creeps back.
+- The "why" texts in `js/ideas.js` are worked out from the board and the engine line. When nothing can be proven, the app says so.
 
 ## Changing it
 After changing any file, raise the number in `CACHE` at the top of `sw.js` so phones pick up the new engine files. Tests: `node --test tests/core.test.mjs`.

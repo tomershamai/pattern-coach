@@ -2,8 +2,8 @@
 import { Chess } from '../vendor/chess.js';
 import { PATTERNS, play } from './core.js';
 
-const SAFETY = ['hung_piece', 'bad_trade', 'left_undefended', 'walked_into_tactic', 'allowed_mate'];
-const ANGLE = { missed_capture: ['hangingPiece'], missed_tactic: ['fork', 'pin', 'skewer', 'discoveredAttack'], missed_mate: ['mateIn1', 'mateIn2'], endgame: ['endgame'], opening: ['opening'] };
+const SAFETY = ['hung_piece', 'bad_trade', 'left_undefended', 'walked_into_tactic', 'allowed_mate', 'lost_pawn', 'king_exposed'];
+const ANGLE = { missed_capture: ['hangingPiece'], missed_tactic: ['fork', 'pin', 'skewer', 'discoveredAttack'], missed_mate: ['mateIn1', 'mateIn2'], passed_pawn: ['advancedPawn', 'promotion'], endgame: ['pawnEndgame', 'rookEndgame'] };
 const DAY = 86400e3, STEPS = [1, 3, 7, 21];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
