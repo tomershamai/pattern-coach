@@ -2,6 +2,7 @@ import { Chess } from '../vendor/chess.js';
 import { PATTERNS, NAME, explain, play, sanLine, resort, RULES_VERSION, uciOf, winPct, threatened, seeSquare, flipTurn } from './core.js';
 import { lessonLine, lessonThreat } from './ideas.js';
 import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, words, swing } from './ui.js';
+import { recall, remember, report } from './remember.js';
 import { playHome, playFrom, leavePlay } from './play.js';
 import { openingsHome } from './openings-view.js';
 import { browserEngine } from './engine.js';
@@ -16,8 +17,6 @@ const S = { store: null, user: '', games: [], items: [], library: [], focus: {},
 const DEFAULTS = { classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700 };
 
 // ---------- small helpers ----------
-const remember = u => { try { u ? localStorage.setItem('pattern-coach-user', u) : localStorage.removeItem('pattern-coach-user'); } catch {} };
-const recall = () => { try { return localStorage.getItem('pattern-coach-user'); } catch { return null; } };
 
 let _engine; const engine = () => (_engine && !_engine.dead ? _engine : (_engine = browserEngine()));
 
@@ -84,12 +83,12 @@ function welcome(msg) {
   nav.hidden = true; const inp = h('input', { type: 'text', id: 'u', autocapitalize: 'none', autocomplete: 'username', spellcheck: 'false', required: true });
   show(h('h1', {}, 'Find the mistake that keeps costing you games'), h('p', { class: 'quiet' }, 'Your recent Chess.com games are checked on this device. You then train your costliest mistake until it fades, and move to the next one.'),
     msg && h('div', { class: 'err' }, msg),
-    h('form', { onsubmit: async e => { e.preventDefault(); const u = inp.value.trim(); if (!/^[\w-]{2,40}$/.test(u)) return toast('Enter your Chess.com username: letters, numbers, - or _.'); await openUser(u); go('home'); sync(); } },
-      h('label', { for: 'u' }, 'Chess.com username'), inp, h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Only public games are used. No password needed.'), h('button', { class: 'main wide' }, 'Check my games')));
+    h('form', { onsubmit: async e => { e.preventDefault(); const u = inp.value.trim(); if (!/^[\w-]{2,40}$/.test(u)) return toast('Enter your Chess.com username: letters, numbers, - or _.'); navigator.storage?.persist?.().catch?.(() => {}); await openUser(u); go('home'); sync(); } },
+      h('label', { for: 'u' }, 'Chess.com username'), inp, h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Only public games are used. No password needed.'), h('button', { class: 'main wide' }, 'Check my games')), h('p', { class: 'small quiet', style: 'margin-top:40px' }, `Saved-data check: ${report()}`));
   main.classList.add('solo');
 }
 async function openUser(u) {
-  S.store = await Store.open(u); S.user = u; remember(u);
+  S.store = await Store.open(u); S.user = u; await remember(u);
   [S.games, S.items] = await Promise.all([S.store.all('games'), S.store.all('items')]);
   S.set = { ...DEFAULTS, ...(await S.store.get('settings')) }; S.focus = (await S.store.get('focus')) || {}; S.news = (await S.store.get('news')) || []; S.error = '';
   if ((await S.store.get('rules')) !== RULES_VERSION) {       // sorting rules improved: re-sort saved games, no engine needed
@@ -291,18 +290,18 @@ function settings() {
   const bak = file('.json,application/json', async t => { const j = JSON.parse(t); if (S.job) throw new Error('Wait until your games are checked, then restore.'); if (j.app === 'pattern-coach' && j.user) await openUser(j.user); await S.store.restore(j); await openUser(S.user); toast('Backup restored.'); go('home'); });
   const names = { rapid: 'Rapid', blitz: 'Blitz', bullet: 'Bullet', daily: 'Daily' };
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Settings'),
-    h('section', { class: 'set' }, h('h2', {}, 'Player'), h('p', {}, S.user), h('button', { disabled: !!S.job, onclick: () => { remember(null); S.store = null; welcome(); } }, 'Switch player'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, "Each player's progress is kept separately on this device.")),
+    h('section', { class: 'set' }, h('h2', {}, 'Player'), h('p', {}, S.user), h('button', { disabled: !!S.job, onclick: async () => { await remember(null); S.store = null; welcome(); } }, 'Switch player'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, "Each player's progress is kept separately on this device.")),
     h('section', { class: 'set' }, h('h2', {}, 'Which games to use'), Object.entries(names).map(([k, t]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.set.classes.includes(k), disabled: !!S.job, onchange: async e => { const c = new Set(S.set.classes); e.target.checked ? c.add(k) : c.delete(k); if (!c.size) { e.target.checked = true; return toast('Keep at least one type.'); } S.set.classes = [...c]; await S.store.set('settings', S.set); toast('Saved. Get new games from the Focus tab.'); } }), t)), h('p', { class: 'small quiet' }, 'Bullet is off to start with: many mistakes there are only about speed.')),
     h('section', { class: 'set' }, h('h2', {}, 'Add games from a file'), h('p', { class: 'small quiet' }, "Use this if Chess.com can't be reached. Download your games there as a PGN file, then choose it here."), pgn, h('button', { disabled: !!S.job, onclick: () => pgn.click() }, 'Choose PGN file')),
     h('section', { class: 'set' }, h('h2', {}, 'Move to another device'), h('p', { class: 'small quiet' }, 'Progress is stored only on this device. Save a backup here and restore it on the other one. Restoring replaces what is there.'), bak, h('div', { class: 'row' }, h('button', { onclick: async () => { const u = URL.createObjectURL(new Blob([JSON.stringify(await S.store.backup())], { type: 'application/json' })); h('a', { href: u, download: `pattern-coach-${S.user}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000); } }, 'Save backup'), h('button', { onclick: () => bak.click() }, 'Restore backup'))),
     h('section', { class: 'set' }, h('h2', {}, 'Start over'), h('button', { class: 'danger', disabled: !!S.job, onclick: async () => { if (!confirm(`Delete all games and progress for ${S.user} on this device?`)) return; await S.store.clear(); await openUser(S.user); go('home'); } }, 'Delete everything on this device')),
-    h('section', { class: 'set small quiet' }, h('p', {}, 'Mistakes are found by Stockfish; the pattern names come from fixed rules and can be wrong now and then. Puzzles are built from the public Lichess database. Not affiliated with Chess.com or Lichess.'), h('p', {}, h('a', { href: 'LICENSES.txt' }, 'Licences')))));
+    h('section', { class: 'set small quiet' }, h('p', {}, 'Mistakes are found by Stockfish; the pattern names come from fixed rules and can be wrong now and then. Puzzles are built from the public Lichess database. Not affiliated with Chess.com or Lichess.'), h('p', {}, `Saved-data check: ${report()}`), h('p', {}, h('a', { href: 'LICENSES.txt' }, 'Licences')))));
 }
 
 // ---------- start ----------
 (async () => {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.storage?.persist?.().catch?.(() => {});
-  try { const u = recall(); if (!u) return welcome(); await openUser(u); go('home'); const last = await S.store.get('synced'); if (!last || Date.now() - last > 6 * 3600e3) sync(true); else if (pending().length) analysePending(); }
+  try { const u = await recall(); if (!u) return welcome(); await openUser(u); go('home'); const last = await S.store.get('synced'); if (!last || Date.now() - last > 6 * 3600e3) sync(true); else if (pending().length) analysePending(); }
   catch (e) { console.error(e); show(h('h1', {}, "The app couldn't start"), h('p', {}, 'This browser may be blocking storage. Private browsing often does this. Try a normal window.')); }
 })();
