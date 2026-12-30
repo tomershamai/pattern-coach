@@ -201,22 +201,19 @@ function question(q, i, n, res, pattern, next) {
     const old = S.items.find(x => x.id === q.id), it = grade(old, q.id, right); S.items = S.items.filter(x => x !== old).concat(it);
     if (!old) S.set.level = Math.max(400, Math.min(2000, S.set.level + (right ? 15 : -20)));
     const nb = h('button', { class: 'main next', onclick: next }, i + 1 < n ? 'Next' : 'Finish'); out.dataset.result = right ? 'good' : 'bad';
-    out.replaceChildren(...[learn?.tabs.length ? demo(b, learn, { lead: right ? 'Right' : 'Not quite', buttons: [nb], onFound: () => { if (!right) out.dataset.result = 'found'; }, explore: { fen: learn.at || q.fen, best: learn.at && learn.at !== q.fen ? null : (q.ev || q).best, last: q.last, engine }, hidden: learn.hidden }) : [talk(right ? 'Right' : 'Not quite', text, { tone: right ? 'good' : 'bad' }), acts(nb)]].flat());
+    out.replaceChildren(...[learn?.tabs.length ? demo(b, learn, { quest: learn.quest, lead: learn.quest ? (right ? 'Right, it is not safe' : 'It is not safe') : right ? 'Right' : 'Not quite', buttons: [nb], onFound: () => { if (!right) out.dataset.result = 'found'; }, explore: { fen: learn.at || q.fen, best: learn.at && learn.at !== q.fen ? null : (q.ev || q).best, last: q.last, engine }, hidden: learn.hidden }) : [talk(right ? 'Right' : 'Not quite', text, { tone: right ? 'good' : 'bad' }), acts(nb)]].flat());
     out.classList.add('told'); await S.store.put('items', it); await S.store.set('settings', S.set);
   };
   const giveUp = f => h('button', { onclick: f }, 'Show me');
 
   if (q.kind === 'safe') {                      // Is this move safe?
     const san = play(new Chess(q.fen), q.uci).san, aF = after(q.fen, q.uci); b.set(q.fen, { arrows: [[q.uci, 'blue']] });
-    const bad = !q.calm, truth = () => bad ? explain({ ...q, best: q.best, reply: q.reply }) : `${san} is a sound move. Nothing can be won against it.`;
-    const learn = bad ? fromEvent(q) : null;
-    const seeBad = () => b.set(aF, { last: sq2(q.uci), arrows: [[q.reply.pv[0], 'red']] });
-    say(`Is ${san} safe?`, [h('button', { onclick: () => finish(!bad, truth(), bad ? seeBad : () => b.set(aF, { last: sq2(q.uci) }), learn) }, 'Safe'),
-      h('button', { onclick: () => {
-        if (!bad) return finish(false, truth(), () => b.set(aF, { last: sq2(q.uci) }));
-        say('Not safe. Show how they punish it.', giveUp(() => finish(false, truth(), seeBad, learn)));
-        b.set(aF, { last: sq2(q.uci), onMove: async u => { const ok = await holds(aF, u, q.reply); finish(ok, ok ? truth() : 'That is not how they punish it. ' + truth(), seeBad, learn); } });
-      } }, 'Not safe')]);
+    const bad = !q.calm, truth = () => bad ? explain(q) : `${san} is a sound move. Nothing can be won against it.`;
+    const all = bad ? fromEvent(q) : null, good = bad && all.tabs.filter(x => x.kind === 'good').map(x => ({ ...x, cue: all.cueFor === 'good' ? all.cue : null }));
+    // The answer to "is it safe?" is what counts. Then the coach shows the punishment, and you go back and find something better.
+    const learn = bad ? { tabs: all.tabs.filter(x => x.kind === 'bad').map(x => ({ ...x, cue: all.cueFor === 'bad' ? all.cue : null })), hidden: { ...all, tabs: good }, quest: `Find something better than ${san}` } : null;
+    const calmly = () => b.set(aF, { last: sq2(q.uci) });
+    say(`Is ${san} safe?`, [h('button', { onclick: () => finish(!bad, truth(), calmly, learn) }, 'Safe'), h('button', { onclick: () => finish(bad, truth(), calmly, learn) }, 'Not safe')]);
   } else if (q.kind === 'threat') {              // What can they win?
     const t = q.squares || threatened(q.fen) || [];
     const reveal = () => { const f = new Chess(flipTurn(q.fen)); const caps = t.map(s => f.moves({ verbose: true }).filter(m => m.to === s && m.captured)[0]).filter(Boolean); b.set(q.fen, { hit: t, arrows: caps.map(m => [uciOf(m), 'red']) }); };
@@ -273,11 +270,6 @@ function threatDemo(q, t) {
   const l = lessonThreat(q.fen, t), F = flipTurn(q.fen), caps = t.map(s => new Chess(F).moves({ verbose: true }).filter(m => m.to === s && m.captured)[0]).filter(Boolean);
   const own = q.ev && fromEvent(q.ev), tab = lineTab('good', 'x', F, [], null, l.short); Object.assign(tab, { kind: 'bad', label: 'The threat', cap: l.short, say: l.bad, key: 0, show: { hit: t, arrows: caps.map(uciOf) } });
   return { tabs: [tab, ...(own ? own.tabs.slice(-1) : [])], cue: l.cue };
-}
-// Is this move nearly as good as the engine's?
-async function holds(fen, uci, ref) {
-  if (uci === ref.pv[0]) return true; const f = after(fen, uci); if (new Chess(f).isCheckmate()) return true;
-  try { const r = await engine().eval(f, 80000, true); if (ref.score.mate > 0 && ref.score.mate <= 3) return r.score.mate < 0; return winPct(ref.score) - (100 - winPct(r.score)) < 6; } catch { return false; }
 }
 
 // ---------- settings ----------

@@ -33,7 +33,59 @@ export const COURSES = [
     { name: 'They play Bf4', moves: 'd4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3 e6 Nbd2 Bd6', why: ['Take your share', 'Develop, guard d5', 'Strike the centre', 'Press on d4', 'Free the bishop', 'Challenge their best bishop'] },
     { name: 'They develop quietly', moves: 'd4 d5 Nf3 Nf6 e3 e6 Bd3 c5 c3 Nc6 O-O Bd6 Nbd2 O-O', why: ['Take your share', 'Develop, guard d5', 'Free the bishop', 'Strike the centre', 'Press on d4', 'Aim at their king', 'King safe'] },
   ] },
+  { id: 'scotch', color: 'w', name: 'Scotch Game', when: 'After e4 e5, open the centre at once', match: 'e4 e5 Nf3 Nc6 d4', idea: 'Open the centre before they are ready.', lines: [
+    { name: 'Main line', moves: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nc3 Bb4 Nxc6 bxc6 Bd3', why: ['Take the centre', 'Attack the e5 pawn', 'Open the centre', 'Knight in the centre', 'Guard e4', 'Swap, and break the pressure', 'Guard e4, ready to castle'] },
+    { name: 'They play Bc5', moves: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7 Bc4', why: ['Take the centre', 'Attack the e5 pawn', 'Open the centre', 'Knight in the centre', 'Guard the knight', 'Guard it again', 'Aim at f7'] },
+    { name: 'They swap knights', moves: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4 d6 Nc3 Nf6 Bc4 Be7 O-O', why: ['Take the centre', 'Attack the e5 pawn', 'Open the centre', 'Knight in the centre', 'Queen is safe here', 'Develop, guard e4', 'Aim at f7', 'King safe'] },
+  ] },
+  { id: 'qg', color: 'w', name: "Queen's Gambit", when: 'You open d4 and offer the c-pawn', match: 'd4 d5 c4', idea: 'Trade a side pawn for the centre.', lines: [
+    { name: 'They decline with e6', moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7 Bd3', why: ['Take the centre', 'Attack d5 from the side', 'Press on d5', 'Pin the knight', 'Free the bishop', 'Develop', 'Aim at their king'] },
+    { name: 'They take the pawn', moves: 'd4 d5 c4 dxc4 e3 Nf6 Bxc4 e6 Nf3 c5 O-O', why: ['Take the centre', 'Attack d5 from the side', 'Get the pawn back', 'And here it is', 'Develop', 'King safe'] },
+    { name: 'They hold with c6', moves: 'd4 d5 c4 c6 Nf3 Nf6 e3 Bf5 Nc3 e6 Nh4 Bg6 Nxg6', why: ['Take the centre', 'Attack d5 from the side', 'Develop', 'Guard c4', 'Press on d5', 'Hunt the bishop', 'Win the bishop pair'] },
+  ] },
+  { id: 'london', color: 'w', name: 'London System', when: 'You open d4 with an early Bf4', match: ['d4 d5 Bf4', 'd4 Nf6 Bf4', 'd4 d5 Nf3 Nf6 Bf4', 'd4 Nf6 Nf3 d5 Bf4'], idea: 'The same solid setup almost every game.', lines: [
+    { name: 'Main setup', moves: 'd4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Bd6 Bg3 O-O Bd3', why: ['Take the centre', 'Bishop out first', 'Support d4', 'Hold the centre', 'Develop', 'Develop, eye e5', 'Keep the bishop', 'Aim at their king'] },
+    { name: 'They hit b2', moves: 'd4 d5 Bf4 c5 e3 Nc6 c3 Nf6 Nf3 Qb6 Qb3', why: ['Take the centre', 'Bishop out first', 'Support d4', 'Hold the centre', 'Develop', 'Offer a queen trade'] },
+    { name: 'They play g6', moves: 'd4 Nf6 Bf4 g6 e3 Bg7 Nf3 O-O Be2 d6 h3 Nbd7 O-O', why: ['Take the centre', 'Bishop out first', 'Support d4', 'Develop', 'Make room to castle', 'A home for the bishop', 'King safe'] },
+  ] },
+  { id: 'ruy', color: 'w', name: 'Ruy Lopez', when: 'After e4 e5, bishop to b5', match: 'e4 e5 Nf3 Nc6 Bb5', idea: 'Press on the knight that guards e5.', lines: [
+    { name: 'Main line', moves: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3', why: ['Take the centre', 'Attack the e5 pawn', 'Press on its guard', 'Keep the pressure', 'King safe', 'Guard e4', 'Still aiming at f7', 'Get ready for d4'] },
+    { name: 'They take on e4', moves: 'e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+', why: ['Take the centre', 'Attack the e5 pawn', 'Press on its guard', 'e4 is not lost', 'Open the centre', 'Swap first', 'Win the pawn back', 'Their king loses castling'] },
+    { name: 'They play d6', moves: 'e4 e5 Nf3 Nc6 Bb5 d6 d4 Bd7 Nc3 Nf6 O-O Be7 Re1', why: ['Take the centre', 'Attack the e5 pawn', 'Press on its guard', 'Pin, then open up', 'Guard e4', 'King safe', 'Guard e4 again'] },
+  ] },
+  { id: 'vienna', color: 'w', name: 'Vienna Game', when: 'After e4 e5, knight to c3 first', match: 'e4 e5 Nc3', idea: 'Guard e4 first, then strike with f4.', lines: [
+    { name: 'They play Nf6', moves: 'e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7 d4', why: ['Take the centre', 'Guard e4', 'Strike at e5', 'Take the centre pawn', 'Develop', 'Big centre'] },
+    { name: 'They grab f4', moves: 'e4 e5 Nc3 Nf6 f4 exf4 e5 Ng8 Nf3 d6 d4', why: ['Take the centre', 'Guard e4', 'Strike at e5', 'Kick the knight home', 'Develop', 'Big centre'] },
+    { name: 'They play Nc6', moves: 'e4 e5 Nc3 Nc6 Bc4 Nf6 d3 Bc5 Nf3 d6 O-O', why: ['Take the centre', 'Guard e4', 'Aim at f7', 'Hold e4', 'Develop', 'King safe'] },
+  ] },
+  { id: 'caro', color: 'b', name: 'Caro-Kann', when: 'They open e4, you answer c6', match: 'e4 c6', idea: 'Solid centre, and your bishop gets out.', lines: [
+    { name: 'They play Nc3', moves: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7', why: ['Prepare d5', 'Strike the centre', 'Take it', 'Bishop out, hit the knight', 'Step back', 'Save the bishop', 'Stop Ne5'] },
+    { name: 'They push e5', moves: 'e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 Nd7 O-O Ne7', why: ['Prepare d5', 'Strike the centre', 'Bishop out before e6', 'Close the door', 'Develop', 'Develop'] },
+    { name: 'They trade on d5', moves: 'e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4', why: ['Prepare d5', 'Strike the centre', 'Take back', 'Hit d4', 'Develop', 'Bishop out'] },
+  ] },
+  { id: 'french', color: 'b', name: 'French Defence', when: 'They open e4, you answer e6', match: 'e4 e6', idea: 'Let them build a centre, then hit d4.', lines: [
+    { name: 'They push e5', moves: 'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Be2 cxd4 cxd4 Nge7', why: ['Prepare d5', 'Strike the centre', 'Hit d4', 'Hit d4 again', 'And again', 'Open the line', 'Knight heads for f5'] },
+    { name: 'They trade on d5', moves: 'e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6 O-O O-O', why: ['Prepare d5', 'Strike the centre', 'Bishop is free now', 'Develop', 'Aim at their king', 'King safe'] },
+    { name: 'They play Nc3', moves: 'e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7', why: ['Prepare d5', 'Strike the centre', 'Hit e4', 'Break the pin', 'Step back, hit e5 later', 'Take back'] },
+  ] },
+  { id: 'sicilian', color: 'b', name: 'Sicilian Defence', when: 'They open e4, you answer c5', match: 'e4 c5', idea: 'Trade a side pawn for a centre pawn.', lines: [
+    { name: 'Main line', moves: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5 Nb3 Be7', why: ['Fight for d4', 'Guard e5', 'Side pawn for centre pawn', 'Hit e4', 'Keep pieces off b5', 'Take the centre', 'Make room to castle'] },
+    { name: 'They play an early Bc4', moves: 'e4 c5 Bc4 e6 Nf3 d5 exd5 exd5 Bb5+ Nc6 O-O Bd6', why: ['Fight for d4', 'Block the bishop', 'Kick it, take the centre', 'Take back', 'Block and develop', 'Aim at their king'] },
+    { name: 'They play c3', moves: 'e4 c5 c3 d5 exd5 Qxd5 d4 Nf6 Nf3 e6 Be2 Nc6', why: ['Fight for d4', 'Strike at once', 'No knight can chase you', 'Develop', 'Solid', 'Press on d4'] },
+  ] },
+  { id: 'kid', color: 'b', name: "King's Indian", when: 'They open d4, you answer Nf6 and g6', match: ['d4 Nf6 c4 g6', 'd4 Nf6 Nf3 g6', 'd4 Nf6 Bf4 g6', 'd4 g6'], idea: 'Castle fast, then hit the centre.', lines: [
+    { name: 'They build a big centre', moves: 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6', why: ['Stop e4 for now', 'Room for the bishop', 'Aim down the long line', 'Stop e5', 'King safe', 'Now hit the centre', 'Press on d4'] },
+    { name: 'They play Bf4', moves: 'd4 Nf6 Bf4 g6 e3 Bg7 Nf3 O-O Be2 d6 h3 Nbd7', why: ['Stop e4 for now', 'Room for the bishop', 'Aim down the long line', 'King safe', 'Take the bishop\'s square', 'Get ready for e5'] },
+    { name: 'They play g3', moves: 'd4 Nf6 c4 g6 Nf3 Bg7 g3 O-O Bg2 d6 O-O Nbd7 Nc3 e5', why: ['Stop e4 for now', 'Room for the bishop', 'Aim down the long line', 'King safe', 'Stop e5', 'Prepare e5', 'Now hit the centre'] },
+  ] },
 ];
+// Results below a 1000 rating: points scored minus the average for that side in the same data.
+// l = LWSED (3.06M Lichess blitz/rapid games, Sept 2026), c = Chessigma (Chess.com blitz/rapid, Oct 2025 to Oct 2026).
+// Vienna: no average available, but Chessbook puts it level with the Italian. King's Indian: only 1,561 games.
+export const EDGE = { scotch: 6, qg: 2.9, london: 2.1, italian: 1.7, ruy: 1.6, vienna: 1.7, caro: 3.9, french: 2.1, sicilian: 1.8, kid: 3, e5: -0.7, d4: -0.3 };
+const ROUGH = new Set(['vienna', 'kid']);
+export const strength = id => EDGE[id] === undefined ? null : { bars: EDGE[id] >= 2.5 ? 3 : EDGE[id] >= 1 ? 2 : 1, text: ROUGH.has(id) ? 'Above average, on less data' : EDGE[id] >= 1 ? `Scores ${Math.round(EDGE[id])}% above average` : 'Scores about average' };
+
 export const lineId = (c, i) => `${c.id}:${i}`;
 const memo = new Map();
 // Positions along a line: { fen, uci, san, mine, why }

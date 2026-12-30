@@ -119,12 +119,13 @@ export const iconBtn = (label, icon, onclick, disabled, cls = '') => { const x =
 // The coach replays a line and explains it at the moment that matters.
 //   lead     first words, e.g. "Not quite"
 //   explore  { fen, best, engine }: the circular arrow lets you try any other move from there
+//   quest    asks for a better move before moving on (until found, or the answer is shown)
 //   aside    an extra remark while the line starts
 //   hidden   the answer, kept back until asked for
 //   buttons  shown at the end of the button row
-export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, buttons = [], note, aside } = {}) {
+export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, buttons = [], note, aside, quest } = {}) {
   spec = { ...spec, tabs: [...spec.tabs] };
-  const box = h('div', { class: 'demo' }); let t = spec.tabs[0], k = 0, timer = 0, intro = lead;
+  const box = h('div', { class: 'demo' }); let t = spec.tabs[0], k = 0, timer = 0, intro = lead, tried = false;
   const me = () => t.fens[0].split(' ')[1], stop = () => { clearTimeout(timer); timer = 0; };
   const told = () => {                              // what the coach says at this point of the line
     const yours = (k - 1) % 2 === 0, san = t.sans[k - 1], tone = t.kind;
@@ -139,23 +140,23 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
     box.replaceChildren(told(), note || '',
       spec.tabs.length > 1 ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which move to look at' }, spec.tabs.map(x => h('button', { class: x.kind, 'aria-pressed': String(x === t), onclick: () => { intro = null; run(x); } }, x.kind === 'bad' ? '✕ ' : '✓ ', x.label))) : '',
       acts(iconBtn('Back', 'back', () => { stop(); k--; paint(); }, k === 0), iconBtn('Forward', 'fwd', () => { stop(); k++; paint(); }, k === t.mv.length),
-        explore ? iconBtn('Try again', 'again', tryMove, false, 'again') : null,
-        hidden ? h('button', { onclick: reveal }, 'Answer') : null, buttons));
+        quest && hidden ? [h('button', { onclick: reveal }, 'Answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Find better')]
+          : [explore ? iconBtn('Try again', 'again', tryMove, false, 'again') : null, hidden ? h('button', { onclick: reveal }, 'Answer') : null, buttons]));
   };
   const reveal = () => { const a = hidden; hidden = null; intro = null; Object.assign(spec, { cue: a.cue, cueFor: a.cueFor }); for (const x of a.tabs) if (!spec.tabs.some(y => y.label === x.label)) spec.tabs.push(x); run(spec.tabs.find(x => x.kind === 'good') || spec.tabs.at(-1)); };
   const tryMove = () => {
     stop();
-    const wait = (head, body) => box.replaceChildren(talk(head, body), acts(h('button', { onclick: () => run(t) }, 'Never mind'), buttons));
+    const wait = (head, body) => box.replaceChildren(talk(head, body), acts(h('button', { onclick: () => run(t) }, 'Never mind'), quest && hidden ? h('button', { onclick: reveal }, 'Answer') : buttons));
     const want = () => b.set(explore.fen, { last: explore.last, onMove: async u => {
       box.replaceChildren(talk(null, 'Let me look at that…')); b.set(after(explore.fen, u), { last: sq2(u) });
       let r; try { r = await judge(explore.engine(), explore.fen, u, explore.best); } catch { wait("I couldn't check that one", 'Try it again.'); return want(); }
       if (!box.isConnected) return;
-      const x = r.tab, same = spec.tabs.find(y => y.label === x.label);
+      tried = true; const x = r.tab, same = spec.tabs.find(y => y.label === x.label);
       if (!same) spec.tabs = [...spec.tabs.filter(y => !y.extra), Object.assign(x, { extra: true })];   // keep the row short: one extra try at a time
       intro = r.ok ? 'Yes, that works' : 'That has a problem too';
       if (r.ok) { hidden = null; onFound?.(); } run(same || x);
     } });
-    wait('Go on, try another move', 'Play anything. I will show you where it leads.'); want();
+    quest && hidden ? wait(quest, 'Play it on the board.') : wait('Go on, try another move', 'Play anything. I will show you where it leads.'); want();
   };
   const run = x => { stop(); t = x; k = calmMotion() ? t.key : 0; paint(); const go = () => { if (k >= t.key || !box.isConnected) return; k++; paint(); timer = setTimeout(go, 1000); }; if (k < t.key) timer = setTimeout(go, 700); };
   if (auto) setTimeout(() => run(t), 30);
