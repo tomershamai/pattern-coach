@@ -1,7 +1,7 @@
 import { Chess } from '../vendor/chess.js';
 import { PATTERNS, NAME, explain, play, sanLine, resort, RULES_VERSION, uciOf, winPct, threatened, seeSquare, flipTurn } from './core.js';
 import { lessonLine, lessonThreat } from './ideas.js';
-import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts, MISSED } from './ui.js';
+import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts, MISSED, glyph, pawn, moving, setMotion, flash, cheer } from './ui.js';
 import { recall, remember, report } from './remember.js';
 import { playHome, playFrom, leavePlay, closest } from './play.js';
 import { BOTS } from './bot.js';
@@ -67,8 +67,18 @@ async function settle() {
 const VIEWS = { home: ['Focus', home], train: ['Train', trainHome], openings: ['Openings', () => openingsHome(ctx)], play: ['Play', () => playHome(ctx)], games: ['Games', gamesView] };
 // What the other screens need from here.
 const ctx = { S, engine, go: (...a) => go(...a), setView: v => { S.view = v; drawNav(); }, scoped, analysed, review: (...a) => gameView(...a), playFrom: o => { leavePlay(); S.view = 'play'; drawNav(); playFrom(ctx, o); } };
-function go(view, ...args) { leavePlay(); S.view = view; drawNav(); (VIEWS[view]?.[1] || settings)(...args); scrollTo(0, 0); main.focus({ preventScroll: true }); }
-function drawNav() { nav.hidden = false; nav.replaceChildren(...Object.entries(VIEWS).map(([k, [t]]) => h('button', { 'aria-current': S.view === k ? 'page' : null, onclick: () => go(k) }, t)), h('button', { class: 'wideonly', 'aria-current': S.view === 'settings' ? 'page' : null, onclick: () => go('settings') }, 'Settings')); }
+let enterT; function enter() { if (!moving()) return; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => main.classList.remove('enter'), 700); }
+function go(view, ...args) { leavePlay(); S.view = view; drawNav(); (VIEWS[view]?.[1] || settings)(...args); enter(); scrollTo(0, 0); main.focus({ preventScroll: true }); }
+const inkBar = h('span', { class: 'ink', 'aria-hidden': 'true' });
+function drawNav() {
+  nav.hidden = false;
+  if (!nav.childElementCount) nav.replaceChildren(inkBar, ...[...Object.entries(VIEWS).map(([k, [t]]) => [k, t]), ['settings', 'Settings']].map(([k, t]) => h('button', { 'data-v': k, class: k === 'settings' ? 'wideonly' : null, onclick: () => go(k) }, glyph(k), h('span', {}, t))));
+  for (const b of nav.querySelectorAll('button')) b.dataset.v === S.view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  moveInk();
+}
+// The marker slides to the open tab.
+function moveInk() { const b = nav.querySelector('[aria-current]'); inkBar.style.opacity = b?.offsetWidth ? 1 : 0; if (b?.offsetWidth) { inkBar.style.setProperty('--x', b.offsetLeft + 'px'); inkBar.style.setProperty('--y', b.offsetTop + 'px'); inkBar.style.setProperty('--w', b.offsetWidth + 'px'); inkBar.style.setProperty('--h', b.offsetHeight + 'px'); } }
+addEventListener('resize', moveInk); document.fonts?.ready.then(moveInk);
 function refresh() { if (S.view === 'home' && S.store) home(); else if (S.view === 'settings' && S.store && !S.job) settings(); else paintBar(); }
 function paintBar() { const b = $('#jobbar'); if (b && S.job?.kind === 'analyse') b.style.width = (100 * (S.job.done + (S.job.part || 0)) / S.job.total) + '%'; }
 
@@ -92,7 +102,7 @@ function welcome(msg) {
 async function openUser(u) {
   S.store = await Store.open(u); S.user = u; await remember(u);
   [S.games, S.items] = await Promise.all([S.store.all('games'), S.store.all('items')]);
-  S.set = { ...DEFAULTS, ...(await S.store.get('settings')) }; S.focus = (await S.store.get('focus')) || {}; S.news = (await S.store.get('news')) || []; S.error = '';
+  S.set = { ...DEFAULTS, ...(await S.store.get('settings')) }; setMotion(S.set.motion); S.focus = (await S.store.get('focus')) || {}; S.news = (await S.store.get('news')) || []; S.error = '';
   if ((await S.store.get('rules')) !== RULES_VERSION) {       // sorting rules improved: re-sort saved games, no engine needed
     const done = S.games.filter(g => g.analysis);
     for (const g of done) g.analysis.events = g.analysis.events.map(resort);
@@ -154,7 +164,7 @@ function patternView(p) {
 // ---------- games ----------
 function gamesView() {
   const gs = scoped().sort((a, b) => b.endTime - a.endTime).filter(g => g.analysis);
-  show(h('div', { class: 'narrow' }, h('h1', {}, 'Your games'), !gs.length ? h('p', { class: 'quiet' }, 'Checked games appear here. Start from the Focus tab.') : h('ul', { class: 'list' }, gs.map(g => { const n = g.analysis.events.length; return h('li', {}, h('button', { class: 'item', onclick: () => gameView(g) }, h('strong', {}, `${g.opponent}${g.oppRating ? ` (${g.oppRating})` : ''}`), h('span', { class: 'r ' + (g.result === 'win' ? 'win' : '') }, { win: 'Won', loss: 'Lost', draw: 'Draw' }[g.result]), h('span', {}, `${date(g.endTime)}, ${g.timeClass}`), h('span', { class: 'r' }, n ? plural(n, 'costly move') : 'No costly moves'))); })),
+  show(h('div', { class: 'narrow' }, h('h1', {}, 'Your games'), !gs.length ? h('p', { class: 'quiet' }, 'Checked games appear here. Start from the Focus tab.') : h('ul', { class: 'list' }, gs.map(g => { const n = g.analysis.events.length; return h('li', {}, h('button', { class: 'item op game', onclick: () => gameView(g) }, pawn(g.color), h('span', { class: 'who' }, h('strong', {}, g.opponent, g.oppRating ? h('small', {}, g.oppRating) : null), h('span', {}, `${date(g.endTime)}, ${g.timeClass}`)), h('span', { class: 'r' }, h('span', { class: 'res ' + g.result }, { win: 'Won', loss: 'Lost', draw: 'Draw' }[g.result]), h('span', { class: 'cost-n' }, n ? plural(n, 'costly move') : 'No costly moves')))); })),
     gs.length && !S.job ? h('p', { style: 'margin-top:18px' }, h('button', { onclick: async () => { S.set.target += 30; await S.store.set('settings', S.set); go('home'); await sync(); } }, 'Check 30 older games')) : null));
 }
 function gameView(g, i = 0) {
@@ -174,9 +184,9 @@ function gameView(g, i = 0) {
 // ---------- training ----------
 function trainHome() {
   const f = S.focus.focus?.pattern, r = ranking(scoped()), n = p => r.find(x => x.pattern === p)?.inGames || 0;
-  const rest = trainable.filter(p => p !== f).sort((a, b) => n(b) - n(a));
+  const rest = trainable.filter(p => p !== f).sort((a, b) => n(b) - n(a)), most = Math.max(1, ...rest.map(n));
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Train'), f ? [h('p', {}, `Ten questions on your focus: ${PATTERNS[f].title.toLowerCase()}. Your own games come first.`), h('button', { class: 'main wide', onclick: () => startSession(f) }, 'Start')] : h('p', { class: 'quiet' }, 'Your focus is chosen once enough games are checked. Until then, pick anything below.'),
-    h('h2', {}, 'Or pick something else'), h('ul', { class: 'list' }, rest.map(p => h('li', {}, h('button', { class: 'item', onclick: () => startSession(p) }, h('strong', {}, PATTERNS[p].title), h('span', { class: 'r' }, n(p) ? `in ${n(p)} of your games` : '')))))));
+    h('h2', {}, 'Or pick something else'), h('ul', { class: 'list' }, rest.map(p => h('li', {}, h('button', { class: 'item', onclick: () => startSession(p) }, h('strong', {}, PATTERNS[p].title), h('span', { class: 'r' }, n(p) ? `in ${n(p)} of your games` : ''), h('div', { class: 'cost thin', style: `width:${100 * n(p) / most}%` })))))));
 }
 async function startSession(pattern) {
   show(h('p', { class: 'quiet' }, 'Setting up your questions…'));
@@ -188,18 +198,19 @@ async function startSession(pattern) {
 }
 function done(pattern, res) {
   const ok = res.filter(Boolean).length;
-  show(h('div', { class: 'narrow' }, h('h1', {}, `${ok} of ${res.length} right`), h('p', { class: 'habit' }, PATTERNS[pattern].habit), h('p', {}, ok < res.length ? 'The ones you missed come back tomorrow.' : 'The next set will be a little harder.'), h('div', { class: 'row' }, h('button', { class: 'main', onclick: () => startSession(pattern) }, 'Ten more'), h('button', { onclick: () => go('home') }, 'Back to focus'))));
+  if (ok >= Math.ceil(res.length * .8)) cheer();
+  show(h('div', { class: 'narrow' }, h('div', { class: 'score', 'aria-hidden': 'true' }, res.map((x, i) => h('i', { class: x ? 'y' : 'n', style: `--i:${i}` }, x ? '✓' : '✕'))), h('h1', {}, `${ok} of ${res.length} right`), h('p', { class: 'habit' }, PATTERNS[pattern].habit), h('p', {}, ok < res.length ? 'The ones you missed come back tomorrow.' : 'The next set will be a little harder.'), h('div', { class: 'row' }, h('button', { class: 'main', onclick: () => startSession(pattern) }, 'Ten more'), h('button', { onclick: () => go('home') }, 'Back to focus'))));
 }
 function question(q, i, n, res, pattern, next) {
   const color = new Chess(q.fen).turn(), side = color === 'w' ? 'White' : 'Black', out = h('div', { class: 'under', 'aria-live': 'polite' });
   const b = board(q.fen, { color, last: q.last, live: true }); const dots = h('div', { class: 'dots', role: 'img', 'aria-label': `Question ${i + 1} of ${n}` });
-  const drawDots = () => dots.replaceChildren(...Array.from({ length: n }, (_, k) => h('i', { class: k < res.length ? (res[k] ? 'y' : 'n') : k === i ? 'now' : '' }))); drawDots();
+  const drawDots = fresh => dots.replaceChildren(...Array.from({ length: n }, (_, k) => h('i', { class: k < res.length ? (res[k] ? 'y' : 'n') + (fresh && k === res.length - 1 ? ' new' : '') : k === i ? 'now' : '' }))); drawDots();
   const from = q.source === 'yours' ? `From your game against ${q.game.opponent}, ${date(q.game.endTime)}.` : `You play ${side}.`;
   showFit(h('div', { class: 'split' }, h('div', { class: 'left' }, dots, b.el), out));
   let closed = false;
   const say = (ask, ...x) => out.replaceChildren(talk(ask, null, { small: from }), acts(x.flat()));
   const finish = async (right, text, view, learn) => {
-    if (closed) return; closed = true; res.push(right); drawDots(); view?.();
+    if (closed) return; closed = true; res.push(right); drawDots(true); view?.(); flash(b.el, right ? 'good' : 'bad');
     const old = S.items.find(x => x.id === q.id), it = grade(old, q.id, right); S.items = S.items.filter(x => x !== old).concat(it);
     if (!old) S.set.level = Math.max(400, Math.min(2000, S.set.level + (right ? 15 : -20)));
     const nb = h('button', { class: 'main next', onclick: next }, i + 1 < n ? 'Next' : 'Finish'); out.dataset.result = right ? 'good' : 'bad';
@@ -286,6 +297,7 @@ function settings() {
   const foes = [['auto', auto, h('span', { class: 'who' }, h('strong', {}, 'Matched to you'), h('span', {}, 'Follows the people you meet'))], ...BOTS.map(b => [b.id, portrait(b.id, 56), h('span', { class: 'who' }, h('strong', {}, b.name), h('span', {}, b.about))])];
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Settings'),
     h('section', { class: 'set' }, h('h2', {}, 'Your opponent'), h('p', { class: 'small quiet' }, 'For opening practice, and when you play on from it. Too easy? Go down the list. Too hard? Go up.'), pick('partner', foes, 'foes', v => v === 'auto' ? 'Matched to your games.' : `${BOTS.find(b => b.id === v).name} it is.`)),
+    h('section', { class: 'set' }, h('h2', {}, 'Animations'), (() => { const box = h('div', { class: 'seg', role: 'radiogroup' }), draw = () => box.replaceChildren(...[['on', 'On'], ['off', 'Off']].map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String((moving() ? 'on' : 'off') === v), onclick: () => { S.set.motion = v; S.store.set('settings', S.set); setMotion(v); draw(); toast(v === 'on' ? 'Animations on.' : 'Animations off.'); } }, t))); draw(); return box; })(), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Off also stops the pieces from sliding. Replays still play move by move.')),
     h('section', { class: 'set' }, h('h2', {}, 'When the coach stops you'), h('span', { class: 'lab' }, 'In opening practice'), pick('strictOpen', [['calm', 'Blunders only'], ['normal', 'Mistakes'], ['strict', 'Small slips too']], 'seg', () => 'Saved.'), h('span', { class: 'lab', style: 'margin-top:14px' }, 'In bot games'), pick('strict', [['calm', 'Blunders only'], ['normal', 'Mistakes'], ['strict', 'Small slips too']], 'seg', () => 'Saved.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Smaller mistakes wait until the end of the round or game. You can switch him off for bot games in the Play tab.')),
     h('section', { class: 'set' }, h('h2', {}, 'Player'), h('p', {}, S.user), h('button', { disabled: !!S.job, onclick: async () => { await remember(null); S.store = null; welcome(); } }, 'Switch player'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, "Each player's progress is kept separately on this device.")),
     h('section', { class: 'set' }, h('h2', {}, 'Which games to use'), Object.entries(names).map(([k, t]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.set.classes.includes(k), disabled: !!S.job, onchange: async e => { const c = new Set(S.set.classes); e.target.checked ? c.add(k) : c.delete(k); if (!c.size) { e.target.checked = true; return toast('Keep at least one type.'); } S.set.classes = [...c]; await S.store.set('settings', S.set); toast('Saved. Get new games from the Focus tab.'); } }), t)), h('p', { class: 'small quiet' }, 'Bullet is off to start with: many mistakes there are only about speed.')),

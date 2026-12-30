@@ -5,7 +5,7 @@ import { COURSES, EDGE, strength, steps, lineId, mastery, record, alsoRight } fr
 import { practise, loadNet } from './practice-view.js';
 import { level } from './practice.js';
 import { BOTS } from './bot.js';
-import { h, plural, show, showFit, board, sq2, talk, acts } from './ui.js';
+import { h, plural, show, showFit, board, sq2, talk, acts, pawn, cheer, moving } from './ui.js';
 
 const pips = (n, of) => h('span', { class: 'pips', role: 'img', 'aria-label': `${n} of ${of} lines known` }, Array.from({ length: of }, (_, i) => h('i', { class: i < n ? 'on' : '' })));
 export async function openingsHome(ctx) {
@@ -18,7 +18,7 @@ export async function openingsHome(ctx) {
   const mine = new Map(); for (const g of ctx.scoped()) if (g.color === 'w') { const m = g.pgn.match(/\n1\. ?(\S+)/)?.[1]; mine.set(m, (mine.get(m) || 0) + 1); }
   const first = [...mine].sort((a, b) => b[1] - a[1])[0]?.[0];                       // the move this player opens with
   const row = ({ c, r }) => { const s = strength(c.id), isNew = r.n < 2; return h('li', {}, h('button', { class: 'item op', onclick: () => course(ctx, c) },
-    h('span', { class: 'side ' + c.color, 'aria-label': c.color === 'w' ? 'As White' : 'As Black' }),
+    pawn(c.color),
     h('span', { class: 'who' }, h('strong', {}, c.name), h('span', {}, isNew ? c.when : `You won ${r.won} of ${r.n}`), isNew && s ? h('span', { class: 'edge' }, bars(s.bars), s.text) : null),
     h('span', { class: 'r' }, weak?.c === c ? h('span', { class: 'tag' }, 'Start here') : isNew && c.color === 'w' && first && c.lines[0].moves.startsWith(first + ' ') ? h('span', { class: 'tag' }, `Fits your ${first}`) : null, pips(mastery(st, c), c.lines.length)))); };
   const block = (title, list) => list.length ? [h('h3', { class: 'sub' }, title), h('ul', { class: 'list' }, list.map(row))] : null;
@@ -66,6 +66,7 @@ function drill(ctx, c, i, guided) {
   async function end() {
     const all = (await ctx.S.store.get('openings')) || {}, id = lineId(c, i), o = all[id] || { ok: 0 };
     if (!guided) o.ok = miss ? Math.max(0, o.ok - 1) : o.ok + 1; all[id] = o; await ctx.S.store.set('openings', all); if (!on()) return;
+    if (!guided && !miss) cheer();
     const more = c.lines.findIndex((_, j) => j !== i && (all[lineId(c, j)]?.ok || 0) < 2);
     side.replaceChildren(h('div', { class: 'done' }, talk(guided ? 'Line learned' : miss ? `Good. ${plural(miss, 'slip')}` : 'Perfect', guided ? 'Now try it without my arrows.' : miss ? 'Do it once more to make it stick.' : 'You know this one.', { tone: 'good' })),
       acts(more >= 0 && !guided ? h('button', { onclick: () => drill(ctx, c, more, !all[lineId(c, more)]) }, 'Next line') : null, h('button', { onclick: () => practise(ctx, c, () => course(ctx, c)) }, 'Practice'), h('button', { class: 'main', onclick: () => drill(ctx, c, i, false) }, guided ? 'From memory' : 'Again')));

@@ -3,7 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { play, uciOf, winPct, classify, threatened, NAME } from './core.js';
 import { BOTS, botMove, epd } from './bot.js';
 import { portrait } from './faces.js';
-import { h, plural, show, showFit, board, sq2, demo, fromEvent, after, talk, acts, MISSED, once } from './ui.js';
+import { h, plural, show, showFit, board, sq2, demo, fromEvent, after, talk, acts, MISSED, once, taken, cheer, flash } from './ui.js';
 
 let run = 0, B = null;                      // `run` changes whenever the screen is left, so late answers are dropped
 export const leavePlay = () => { run++; };
@@ -42,18 +42,18 @@ export async function playHome(ctx) {
 export async function playFrom(ctx, game) {
   const { S } = ctx, my = ++run, live = () => my === run, eng = ctx.engine(), bot = BOTS.find(b => b.id === game.bot) || BOTS[1], me = game.color;
   const P = { events: [], ...game, moves: [...game.moves] }, ch = new Chess(); P.moves.forEach(u => play(ch, u));
-  const b = board(ch.fen(), { color: me, live: true }), side = h('div', { class: 'under' }), name = h('p', { class: 'opp' });
-  showFit(h('div', { class: 'split' }, h('div', { class: 'left' }, name, b.el), side));
+  const b = board(ch.fen(), { color: me, live: true }), side = h('div', { class: 'under' }), name = h('p', { class: 'opp' }), mat = h('div', { class: 'matbox' });
+  showFit(h('div', { class: 'split' }, h('div', { class: 'left' }, name, b.el, mat), side)); const count = () => mat.replaceChildren(taken(ch.fen(), me));
   let book = null, ref = null; loadBook().then(x => { book = x; title(); }).catch(() => {});
   const openingName = () => { if (!book) return ''; const c = new Chess(); let n = ''; for (const u of P.moves.slice(0, 14)) { play(c, u); n = book.names[epd(c.fen())] || n; } return n; };
-  const title = () => name.replaceChildren(h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name)), h('span', { class: 'quiet small' }, openingName()));
+  const title = () => { count(); name.classList.toggle('thinks', ch.turn() !== me && !ch.isGameOver()); name.replaceChildren(h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name)), h('span', { class: 'quiet small' }, openingName())); };
   const save = () => S.store.set('play', { bot: bot.id, color: me, coach: P.coach, moves: P.moves, events: P.events });
   const last = () => P.moves.length ? sq2(P.moves.at(-1)) : undefined;
   const tools = (...x) => side.replaceChildren(...x.flat().filter(Boolean));
   const btn = (t, f, c) => h('button', { onclick: f, class: c }, t);
 
   function finish(text, resigned) {
-    S.store.set('play', null); b.set(ch.fen(), { last: last() });
+    S.store.set('play', null); title(); b.set(ch.fen(), { last: last() }); if (ch.isCheckmate() && ch.turn() !== me) cheer();
     const ev = P.events, kept = ev.filter(e => !e.back).length;
     tools(talk(text, ev.length ? `I counted ${plural(ev.length, 'costly move')}${ev.length > kept ? `, ${ev.length - kept} taken back` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Ready for another?' : P.coach ? 'No costly moves. Well played.' : 'Turn me on next time and I will point out your costly moves.', { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
       acts( ev.length ? btn('See them', () => ctx.review({ opponent: bot.name, color: me, analysis: { events: ev }, back: () => ctx.go('play') }), 'main') : null, btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, moves: [], events: [] })), btn('Other bots', () => ctx.go('play'))));
@@ -66,7 +66,7 @@ export async function playFrom(ctx, game) {
     if (over()) return; const fen = ch.fen(); ref = eng.eval(fen, 80000, true); ref.catch(() => {});
     b.set(fen, { last: last(), onMove: u => moved(fen, u) }); let hint = 0;
     const danger = P.coach && threatened(fen)?.length ? threatened(fen) : null;
-    const row = acts(btn('Hint', async e => {
+    title(); const row = acts(btn('Hint', async e => {
       const r = await ref.catch(() => null); if (!r?.pv[0] || !live() || ch.fen() !== fen) return; hint++; const d = fromEvent({ fen, best: r, pattern: 'drift' }, { reveal: false }).tabs[0];
       b.set(fen, { last: last(), onMove: u => moved(fen, u), hit: hint === 1 ? [] : d.show?.hit, arrows: hint === 1 ? [[r.pv[0].slice(0, 2).repeat(2), 'green']] : [[r.pv[0], 'green']] });
       speak(hint === 1 ? `Look at your ${NAME[ch.get(r.pv[0].slice(0, 2)).type]}.` : `${d.label}. ${d.cap}.`);
@@ -83,7 +83,7 @@ export async function playFrom(ctx, game) {
         const loss = winPct(best.score) - 100 + winPct(reply.score);
         const limit = LIMIT[S.set.strict] || 12, x = loss >= limit && best.pv[0] !== u ? await second(eng, fen, u, limit) : null; if (!live()) return;
         if (x) {
-          const ev = Object.assign(x.ev, { ply: P.moves.length }); P.events.push(ev);
+          const ev = Object.assign(x.ev, { ply: P.moves.length }); P.events.push(ev); if (x.clear) flash(b.el, 'bad');
           // Without a clear reason he does not interrupt; the move is kept for the look back after the game.
           if (x.tab.cap === MISSED[ev.pattern]) x.tab.say += ' Take it back and look for it.';
           if (x.clear) return tools(demo(b, { tabs: [x.tab] }, { live: true, explore: { fen, best: ev.best, engine: () => eng }, lead: MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern] ? x.tab.cap : `Wait. ${x.tab.label}?`, buttons: [btn('Keep it', once(() => commit(u))), btn('↻ Take back', once(() => { ev.back = true; save(); yourTurn(); }), 'main')] }));

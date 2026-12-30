@@ -1,7 +1,7 @@
 // The Practice screen: the opening against someone who leaves the script, with the coach reading each move.
 import { Chess } from '../vendor/chess.js';
 import { play, winPct, classify, NAME, seeSquare } from './core.js';
-import { h, plural, showFit, board, sq2, demo, MISSED, once, after, talk, acts } from './ui.js';
+import { h, plural, showFit, board, sq2, demo, MISSED, once, after, talk, acts, taken, cheer, flash } from './ui.js';
 import { parseNet, guess } from './human.js';
 import { key, level, tree, met, entries, reply, tells, todo } from './practice.js';
 import { partner, OPEN_LIMIT, second } from './play.js';
@@ -20,11 +20,11 @@ export async function practise(ctx, course, back) {
   const starts = entries(course), weight = starts.map(s => 1 + 3 * games.filter(g => g.color === me && firstMoves(g, s.length) === s.join(' ')).length / Math.max(1, games.length));
   let r = Math.random() * weight.reduce((a, b) => a + b, 0), si = 0; while (si < starts.length - 1 && (r -= weight[si]) > 0) si++;
   const start = line(starts[si]), stay = Math.floor(Math.random() * 3);          // replies they still play by the book after the opening is on the board
-  const ch = new Chess(), moves = [], events = [], small = [], b = board(ch.fen(), { color: me, live: true }), side = h('div', { class: 'under' });
+  const ch = new Chess(), moves = [], events = [], small = [], b = board(ch.fen(), { color: me, live: true }), side = h('div', { class: 'under' }), mat = h('div', { class: 'matbox' }), count = () => mat.replaceChildren(taken(ch.fen(), me));
   let helped = false, noted = false, booked = 0, off = null, mineAfter = 0, ref = null, prev = null, net = null;
   const on = () => b.el.isConnected, last = () => moves.length ? sq2(moves.at(-1)) : undefined, said = (...x) => side.replaceChildren(...x.filter(Boolean));
   const btn = (t, f, c) => h('button', { onclick: f, class: c }, t), inStart = () => moves.length < start.length;
-  showFit(h('div', { class: 'top' }, h('button', { class: 'link', onclick: back }, 'Back'), h('span', { class: 'mid' }, course.name), foe ? h('span', { class: 'vs small', title: foe.name }, portrait(foe.id, 28), foe.name) : h('span', { class: 'quiet small' }, lv.rating ? `Plays like ${lv.rating}` : '')), h('div', { class: 'split' }, h('div', { class: 'left' }, b.el), side));
+  showFit(h('div', { class: 'top' }, h('button', { class: 'link', onclick: back }, 'Back'), h('span', { class: 'mid' }, course.name), foe ? h('span', { class: 'vs small', title: foe.name }, portrait(foe.id, 28), foe.name) : h('span', { class: 'quiet small' }, lv.rating ? `Plays like ${lv.rating}` : '')), h('div', { class: 'split' }, h('div', { class: 'left' }, b.el, mat), side)); count();
   const getting = loadNet(lv.net).then(n => { net = n; }, () => {});
 
   // ---------- them ----------
@@ -43,7 +43,7 @@ export async function practise(ctx, course, back) {
     let cost = 0; ref = null; prev = null;
     if (!new Chess(next).isGameOver()) { ref = eng.eval(next, 80000, true); try { const [x, y] = await Promise.all([before, ref]); cost = winPct(x.score) - 100 + winPct(y.score); } catch { return broken(); } }
     await pause(Math.max(0, (moves.length ? (guided ? 1500 : 2400) : 500) - (Date.now() - begun))); if (!on()) return;
-    const san = play(ch, u).san, t = tells(fen, u, false), left = !scripted && !off; moves.push(u); if (scripted && !inStart()) booked++;
+    const san = play(ch, u).san, t = tells(fen, u, false), left = !scripted && !off; moves.push(u); count(); if (scripted && !inStart()) booked++;
     if (left) off = { k: key(fen) + ' ' + u, san, n: Math.ceil(moves.length / 2), met: m?.met || 0 };
     yours({ san, t, cost, scripted, left });
   }
@@ -105,18 +105,18 @@ export async function practise(ctx, course, back) {
     all[course.id] = rec; await S.store.set('practice', all);
   }
   function stop(fen, { ev, d, tab }) {
-    ev.ply = moves.length; if (!events.some(e => e.fen === fen)) events.push(ev); record(false); let go = ev.best.pv[0]; prev = null; const good = d.tabs.filter(t => t.kind === 'good');
+    ev.ply = moves.length; if (!events.some(e => e.fen === fen)) events.push(ev); record(false); flash(b.el, 'bad'); let go = ev.best.pv[0]; prev = null; const good = d.tabs.filter(t => t.kind === 'good');
     said(demo(b, { tabs: [tab] }, { live: true, lead: tab.cap === MISSED[ev.pattern] ? tab.cap : `Wait. ${tab.label}?`, quest: `Find something better than ${tab.label}`, hidden: { ...d, tabs: good }, explore: { fen, best: ev.best, last: last(), engine: () => eng },
       onFound: v => { go = v; }, buttons: [btn('Carry on', once(() => { b.set(after(fen, go), { last: sq2(go) }); said(talk(play(new Chess(fen), go).san, tells(fen, go, true).text || null, { tone: 'good' })); commit(go); }), 'main')] }));
   }
-  function commit(u) { play(ch, u); moves.push(u); if (off) mineAfter++; if (over()) return; if (mineAfter >= AFTER || moves.length >= 30) return setTimeout(() => on() && finish(), 1300); theirs(); }
+  function commit(u) { play(ch, u); count(); moves.push(u); if (off) mineAfter++; if (over()) return; if (mineAfter >= AFTER || moves.length >= 30) return setTimeout(() => on() && finish(), 1300); theirs(); }
   function over() { if (!ch.isGameOver()) return false; finish(); return true; }
   const broken = () => { if (on()) said(h('div', { class: 'err' }, 'The chess engine stopped. Reload the page and start again.')); };
 
   async function finish() {
     const mate = ch.isCheckmate(), won = mate && ch.turn() !== me; let win = null;
     if (!ch.isGameOver()) { const r = await eng.eval(ch.fen(), 80000, true).catch(() => null); if (r) win = ch.turn() === me ? winPct(r.score) : 100 - winPct(r.score); }
-await record(true); if (!on()) return;
+await record(true); if (!events.length && !helped && off) cheer(); if (!on()) return;
     const stand = mate ? (won ? 'You won by checkmate.' : 'They checkmated you.') : win === null ? '' : win >= 62 ? 'You come out better.' : win >= 38 ? 'You come out about level.' : 'You come out worse, so look at what went wrong.';
     b.set(ch.fen(), { last: last() });
     said(talk(events.length ? plural(events.length, 'blunder') : won ? 'Checkmate!' : helped ? 'No blunders, with some help' : 'No blunders', `${off ? `They left your line with ${off.san} on move ${off.n}. ` : ''}${stand}`, { tone: events.length ? '' : 'good', small: small.length ? `${plural(small.length, 'smaller mistake')} to look at, if you like.` : events.length ? 'This reply is more likely to come up again.' : 'Next time they will try something else.' }),

@@ -3,7 +3,7 @@
 // never from Stockfish. Stockfish only judges your moves. Everything here is plain logic; the screen is practice-view.js.
 import { Chess } from '../vendor/chess.js';
 import { NAME, VAL, play, uciOf, other, flipTurn, seeSquare } from './core.js';
-import { steps } from './openings.js';
+import { steps, head } from './openings.js';
 
 export const key = fen => fen.split(' ').slice(0, 4).join(' ');
 
@@ -33,8 +33,8 @@ export function tree(course) {                                                  
 export function met(games, color) {
   const out = new Map();
   for (const g of games.slice(-300)) {
-    if (g.color !== color) continue; const c = new Chess(); try { c.loadPgn(g.pgn); } catch { continue; }
-    for (const m of c.history({ verbose: true }).slice(0, 24)) if (m.color !== color) { const k = key(m.before), o = out.get(k) || {}; o[uciOf(m)] = (o[uciOf(m)] || 0) + 1; out.set(k, o); }
+    if (g.color !== color) continue;
+    for (const m of head(g).moves) if (m.color !== color) { const k = key(m.before), o = out.get(k) || {}; o[uciOf(m)] = (o[uciOf(m)] || 0) + 1; out.set(k, o); }
   }
   return out;
 }

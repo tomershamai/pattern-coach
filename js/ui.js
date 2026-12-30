@@ -13,6 +13,39 @@ export function h(tag, props = {}, ...kids) {
   }
   el.append(...kids.flat(9).filter(k => k !== null && k !== undefined && k !== false)); return el;
 }
+// ---------- motion ----------
+// On unless the device asks for less; the switch in Settings wins over both.
+export const moving = () => document.documentElement.dataset.motion !== 'off';
+export const setMotion = v => { document.documentElement.dataset.motion = (v ?? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on')); };
+setMotion();
+export const flash = (el, kind) => { if (!moving() || !el) return; el.classList.remove('f-good', 'f-bad'); void el.offsetWidth; el.classList.add('f-' + kind); setTimeout(() => el.classList.remove('f-' + kind), 900); };
+// A small burst of board squares, for a set well done or a mate.
+export function cheer() {
+  if (!moving()) return; const box = h('div', { class: 'cheer', 'aria-hidden': 'true' }), hue = ['var(--green)', 'var(--sq-light)', 'var(--sq-dark)', 'var(--clock)'];
+  for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * 190; box.append(h('i', { style: `background:${hue[i % 4]};--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d - 60)}px;--r:${Math.round(Math.random() * 540 - 270)}deg;animation-delay:${Math.round(Math.random() * 90)}ms` })); }
+  document.body.append(box); setTimeout(() => box.remove(), 1500);
+}
+// Icons, one stroke style everywhere.
+const GLYPH = {
+  home: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4"/><path d="M12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4"/>',
+  train: '<path d="M7 7.500v9M3.500 9.500v5M17 7.500v9M20.500 9.500v5M7 12h10"/>',
+  openings: '<path d="M12 6.500C9.500 4.800 6.500 4.500 3 5v13c3.500-.5 6.500-.2 9 1.500 2.500-1.700 5.500-2 9-1.500V5c-3.500-.5-6.500-.2-9 1.500zM12 6.500v13"/>',
+  play: '<circle cx="12" cy="6.500" r="3.200"/><path d="M8.500 11h7M10.200 11c0 3-1 5-3 7h9.600c-2-2-3-4-3-7M6 21h12"/>',
+  games: '<path d="M4 6h1.500M4 12h1.500M4 18h1.500M9.500 6H20M9.500 12H20M9.500 18H20"/>',
+  settings: '<path d="M4 7h9m5 0h2M4 17h3m5 0h8"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="9.500" cy="17" r="2.500"/>',
+};
+export const glyph = (k, size = 24) => { const s = h('span', { class: 'glyph', 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round">${GLYPH[k]}</svg>`; return s; };
+// The side you play, as a pawn on its square.
+export const pawn = color => { const s = h('span', { class: 'side ' + color, role: 'img', 'aria-label': color === 'w' ? 'As White' : 'As Black' }); s.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 3.200a3.700 3.700 0 0 0-2.300 6.600c-1 .3-1.700.9-1.700 1.700h2c0 3-1 4.700-3.400 6.300-.7.500-1.100 1.300-1.100 3h13c0-1.700-.4-2.500-1.100-3C15 16.200 14 14.500 14 11.500h2c0-.8-.7-1.400-1.700-1.700A3.700 3.700 0 0 0 12 3.200z" stroke-width="1.200" stroke-linejoin="round"/></svg>'; return s; };
+// What has been captured so far, seen from your side.
+const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+export function taken(fen, me) {
+  const n = { w: { p: 8, n: 2, b: 2, r: 2, q: 1 }, b: { p: 8, n: 2, b: 2, r: 2, q: 1 } }; let sum = 0;
+  for (const c of fen.split(' ')[0]) if (/[a-z]/i.test(c) && c.toLowerCase() !== 'k') { const o = c === c.toLowerCase() ? 'b' : 'w'; n[o][c.toLowerCase()]--; sum += (o === me ? 1 : -1) * WORTH[c.toLowerCase()]; }
+  const side = o => Object.entries(n[o]).flatMap(([t, k]) => Array.from({ length: Math.max(0, k) }, () => h('i', { class: `tk ${o === 'b' ? 'dark' : 'lite'} ${t}` })));
+  const them = me === 'w' ? 'b' : 'w', mine = side(them), lost = side(me);
+  return h('p', { class: 'meta took', role: 'img', 'aria-label': `Material: ${sum === 0 ? 'even' : sum > 0 ? 'you are ' + sum + ' ahead' : 'you are ' + -sum + ' behind'}` }, h('span', { class: 'grp' }, mine), sum ? h('b', { class: sum > 0 ? 'up' : 'dn' }, (sum > 0 ? '+' : '−') + Math.abs(sum)) : null, h('span', { class: 'grp far' }, lost));
+}
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const date = t => t ? new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date';
 // A button that decides something works once, however fast it is tapped.
@@ -25,7 +58,7 @@ export const showFit = (...kids) => { show(...kids); main.classList.add('fit'); 
 
 // ---------- the coach ----------
 const MOUTH = { good: 'M20 36q8 7 16 0', bad: 'M21 38q7-4 14 0', '': 'M21 36.500h14' };
-const face = tone => { const w = h('span', { class: 'coach', 'aria-hidden': 'true' }); w.innerHTML = `<svg viewBox="0 0 56 56" width="52" height="52"><rect width="56" height="56" rx="28" fill="#2f5a41"/><path d="M10 56c1-9 9-12 18-12s17 3 18 12z" fill="#d3d8bf"/><circle cx="28" cy="28" r="15" fill="#e9c4a0"/><path d="M12 25c0-11 7-16 16-16s16 5 16 16c-5-5-10-6-16-6s-11 1-16 6z" fill="#3a2a20"/><g fill="none" stroke="#1b2a21" stroke-width="1.8" stroke-linecap="round"><circle cx="22" cy="28" r="4.200"/><circle cx="34" cy="28" r="4.200"/><path d="M26.200 28h3.600"/><path d="${MOUTH[tone] || MOUTH['']}"/></g><circle cx="22" cy="28" r="1.300" fill="#1b2a21"/><circle cx="34" cy="28" r="1.300" fill="#1b2a21"/></svg>`; return w; };
+const face = tone => { const w = h('span', { class: 'coach', 'aria-hidden': 'true' }); w.innerHTML = `<svg viewBox="0 0 56 56" width="52" height="52"><rect width="56" height="56" rx="28" fill="#2f5a41"/><path d="M10 56c1-9 9-12 18-12s17 3 18 12z" fill="#d3d8bf"/><circle cx="28" cy="28" r="15" fill="#e9c4a0"/><path d="M12 25c0-11 7-16 16-16s16 5 16 16c-5-5-10-6-16-6s-11 1-16 6z" fill="#3a2a20"/><g fill="none" stroke="#1b2a21" stroke-width="1.8" stroke-linecap="round"><circle cx="22" cy="28" r="4.200"/><circle cx="34" cy="28" r="4.200"/><path d="M26.200 28h3.600"/><path d="${MOUTH[tone] || MOUTH['']}"/></g><g class="eyes" fill="#1b2a21"><circle cx="22" cy="28" r="1.500"/><circle cx="34" cy="28" r="1.500"/></g><g class="brow" fill="none" stroke="#3a2a20" stroke-width="1.700" stroke-linecap="round"><path d="${tone === 'bad' ? 'M18.500 21.200l6 1.500M37.500 21.200l-6 1.500' : tone === 'good' ? 'M18.500 21.500q3-2 6 0M31.500 21.500q3-2 6 0' : 'M19 21.800h5M32 21.800h5'}"/></g><path d="M25 47l3 3 3-3 1 6h-8z" fill="#8ccb9c"/></svg>`; return w; };
 // head: a few words, body: what the coach says, small: a side note
 export const talk = (head, body, { tone = '', small, extra } = {}) => h('div', { class: 'talk ' + tone }, face(tone), h('div', { class: 'bubble', 'aria-live': 'polite' }, head && h('p', { class: 'ask' }, head), body && h('p', {}, body), small && h('p', { class: 'small quiet' }, small), extra));
 export const acts = (...b) => h('div', { class: 'acts' }, b);
@@ -47,7 +80,7 @@ export function board(fen, { color = 'w', onMove, onTap, last, arrows = [], hit 
     if (o.onMove) for (const m of ch.moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) || []), m.to]);
     return { fen: f, orientation: color === 'w' ? 'white' : 'black', turnColor: turn, check: ch.inCheck(), lastMove: o.last, coordinates: true, viewOnly: !live, // fixed at creation: the board only listens for taps if it starts live
      
-      animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 220 }, highlight: { lastMove: true, check: true, custom: new Map((o.hit || []).map(s => [s, 'hit'])) },
+      animation: { enabled: moving(), duration: 220 }, highlight: { lastMove: true, check: true, custom: new Map((o.hit || []).map(s => [s, 'hit'])) },
       movable: { free: false, color: o.onMove ? turn : undefined, dests, showDests: true, events: { after: (a, b) => { const m = ch.moves({ verbose: true }).find(x => x.from === a && x.to === b && (!x.promotion || x.promotion === 'q')); o.onMove(uciOf(m)); } } },
       premovable: { enabled: false }, draggable: { enabled: !!o.onMove, showGhost: true }, selectable: { enabled: true }, events: { select: s => o.onTap?.(s) },
       drawable: { enabled: false, visible: true, brushes: BRUSHES, autoShapes: (o.arrows || []).filter(a => a[0]).map(a => arrow(a, color)) } };

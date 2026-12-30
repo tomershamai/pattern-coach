@@ -98,17 +98,26 @@ export function steps(course, i) {
 // Another of the course's own moves in this position is also right.
 export const alsoRight = (course, fen, uci) => course.lines.some((_, i) => steps(course, i).some(s => s.mine && s.uci === uci && s.fen.split(' ').slice(0, 4).join() === fen.split(' ').slice(0, 4).join()));
 
+// The first moves of a game. Reading a whole game is slow on a phone, so only the opening is read, and only once.
+const heads = new WeakMap();
+export function head(g) {
+  if (heads.has(g)) return heads.get(g);
+  const sans = (g.pgn.split(/\r?\n\r?\n/).slice(1).join(' ') || g.pgn).replace(/\{[^}]*\}|\([^)]*\)|\$\d+/g, ' ').replace(/\d+\.+/g, ' ').trim().split(/\s+/).filter(x => x && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(x)).slice(0, 24).map(x => x.replace(/[!?]+$/, ''));
+  const o = { sans, get moves() { const c = new Chess(), out = []; for (const s of sans) { try { out.push(c.move(s)); } catch { break; } } Object.defineProperty(o, 'moves', { value: out }); return out; } };
+  heads.set(g, o); return o;
+}
+
 // How the player's own games went in each course, and where they usually left it.
 export function record(course, games) {
-  const starts = [course.match].flat(); let n = 0, won = 0; const left = {};
+  const starts = [course.match].flat(); let n = 0, won = 0, known = null; const left = {};
   for (const g of games) {
     if (g.color !== course.color) continue;
-    const c = new Chess(); try { c.loadPgn(g.pgn); } catch { continue; } const mv = c.history();
+    const H = head(g), mv = H.sans;
     if (!starts.some(s => mv.slice(0, s.split(' ').length).join(' ') === s)) continue;
     n++; if (g.result === 'win') won++;
-    const known = new Map(); course.lines.forEach((_, i) => steps(course, i).forEach(s => known.set(s.fen.split(' ').slice(0, 4).join(' '), [...(known.get(s.fen.split(' ').slice(0, 4).join(' ')) || []), s])));
-    const v = c.history({ verbose: true });
-    for (const m of v.slice(0, 14)) { const k = known.get(m.before.split(' ').slice(0, 4).join(' ')); if (!k) break; if (m.color === course.color && !k.some(s => s.uci === uciOf(m))) { const key = m.san + ' instead of ' + k.find(s => s.mine)?.san; (left[key] ||= { n: 0, move: Number(m.before.split(' ')[5]) }).n++; break; } }
+    if (!known) { known = new Map(); course.lines.forEach((_, i) => steps(course, i).forEach(s => known.set(s.fen.split(' ').slice(0, 4).join(' '), [...(known.get(s.fen.split(' ').slice(0, 4).join(' ')) || []), s])));
+    }
+    for (const m of H.moves.slice(0, 14)) { const k = known.get(m.before.split(' ').slice(0, 4).join(' ')); if (!k) break; if (m.color === course.color && !k.some(s => s.uci === uciOf(m))) { const key = m.san + ' instead of ' + k.find(s => s.mine)?.san; (left[key] ||= { n: 0, move: Number(m.before.split(' ')[5]) }).n++; break; } }
   }
   return { n, won, left: Object.entries(left).map(([what, x]) => ({ what, ...x })).sort((a, b) => b.n - a.n) };
 }
