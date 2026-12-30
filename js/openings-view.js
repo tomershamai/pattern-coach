@@ -1,9 +1,9 @@
 // Learn an opening by following arrows, repeat it from memory, then play on against a bot.
-import { play, sanLine } from './core.js';
+import { play } from './core.js';
 import { Chess } from '../vendor/chess.js';
 import { COURSES, steps, lineId, mastery, record, alsoRight } from './openings.js';
 import { closest } from './play.js';
-import { h, plural, show, board, sq2 } from './ui.js';
+import { h, plural, show, showFit, board, sq2, talk, acts } from './ui.js';
 
 const pips = (n, of) => h('span', { class: 'pips', role: 'img', 'aria-label': `${n} of ${of} lines known` }, Array.from({ length: of }, (_, i) => h('i', { class: i < n ? 'on' : '' })));
 export async function openingsHome(ctx) {
@@ -26,9 +26,9 @@ async function course(ctx, c) {
 function drill(ctx, c, i, guided) {
   const st = steps(c, i), b = board(st[0].fen, { color: c.color, live: true }), side = h('div', { class: 'under' }), bar = h('div', { class: 'dots', 'aria-hidden': 'true' }); let k = 0, miss = 0;
   const on = () => b.el.isConnected;
-  show(h('button', { class: 'link', onclick: () => course(ctx, c) }, c.name), h('div', { class: 'split' }, h('div', {}, bar, b.el), side)); scrollTo(0, 0);
+  showFit(h('div', { class: 'top' }, h('button', { class: 'link', onclick: () => course(ctx, c) }, 'Back'), h('span', { class: 'mid' }, c.lines[i].name), h('span')), h('div', { class: 'split' }, h('div', { class: 'left' }, bar, b.el), side));
   const total = st.filter(s => s.mine).length, last = () => k ? sq2(st[k - 1].uci) : undefined;
-  const say = (big, small, cls = '') => side.replaceChildren(h('p', { class: 'ask ' + cls, 'aria-live': 'polite' }, big), h('p', { class: 'quiet small' }, small));
+  const say = (big, small, cls = '') => side.replaceChildren(h('div', { class: cls }, talk(big, small, { tone: cls === 'ok' ? 'good' : cls === 'no' ? 'bad' : '' })));
   const dots = () => { const n = st.slice(0, k).filter(s => s.mine).length; bar.replaceChildren(...Array.from({ length: total }, (_, j) => h('i', { class: j < n ? 'y' : j === n ? 'now' : '' }))); };
   async function step() {
     if (!on() && k) return; dots(); if (k >= st.length) return end();
@@ -43,7 +43,7 @@ function drill(ctx, c, i, guided) {
         if (alsoRight(c, s.fen, u)) { ask(); return say(`${san} is fine too`, 'This line goes another way. Try again.'); }
         if (!shown) miss++; shown = true; ask(); say(s.why, `Not ${san}. Play ${s.san}.`, 'no');
       } });
-      if (!shown) side.append(h('button', { class: 'link', onclick: () => { miss++; shown = true; ask(); } }, 'Show me'));
+      if (!shown) side.append(acts(h('button', { onclick: () => { miss++; shown = true; ask(); } }, 'Show me')));
     };
     ask();
   }
@@ -51,10 +51,8 @@ function drill(ctx, c, i, guided) {
     const all = (await ctx.S.store.get('openings')) || {}, id = lineId(c, i), o = all[id] || { ok: 0 };
     if (!guided) o.ok = miss ? Math.max(0, o.ok - 1) : o.ok + 1; all[id] = o; await ctx.S.store.set('openings', all); if (!on()) return;
     const more = c.lines.findIndex((_, j) => j !== i && (all[lineId(c, j)]?.ok || 0) < 2), bot = closest(ctx.analysed(ctx.scoped()).slice(-30));
-    side.replaceChildren(h('p', { class: 'chip good' }, guided ? 'Line learned' : miss ? `${plural(miss, 'slip')}` : 'Perfect'),
-      h('p', { class: 'quiet small num' }, sanLine(st[0].fen, st.map(s => s.uci), 20).map((s, j) => (j % 2 ? '' : j / 2 + 1 + '. ') + s).join(' ')),
-      h('button', { class: 'main wide', onclick: () => drill(ctx, c, i, false) }, guided ? 'Now from memory' : 'Again'),
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: () => ctx.playFrom({ bot: bot?.id || 'dana', color: c.color, coach: true, moves: st.map(s => s.uci), events: [] }) }, 'Play on from here'), more >= 0 ? h('button', { onclick: () => drill(ctx, c, more, !all[lineId(c, more)]) }, 'Next line') : null));
+    side.replaceChildren(h('div', { class: 'done' }, talk(guided ? 'Line learned' : miss ? `Good. ${plural(miss, 'slip')}` : 'Perfect', guided ? 'Now try it without my arrows.' : miss ? 'Do it once more to make it stick.' : 'You know this one.', { tone: 'good' })),
+      acts(more >= 0 && !guided ? h('button', { onclick: () => drill(ctx, c, more, !all[lineId(c, more)]) }, 'Next line') : null, h('button', { onclick: () => ctx.playFrom({ bot: bot?.id || 'dana', color: c.color, coach: true, moves: st.map(s => s.uci), events: [] }) }, 'Play on'), h('button', { class: 'main', onclick: () => drill(ctx, c, i, false) }, guided ? 'From memory' : 'Again')));
   }
   step();
 }
