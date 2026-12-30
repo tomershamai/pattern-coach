@@ -18,11 +18,12 @@ export class Engine {
     if (l.startsWith('info') && l.includes(' pv ')) {
       if (/ (lower|upper)bound /.test(l)) return;
       const s = l.match(/score (cp|mate) (-?\d+)/), pv = l.split(' pv ')[1].trim().split(/\s+/);
-      if (s) job.res = { score: { [s[1]]: Number(s[2]) }, pv: pv.slice(0, 10) };
+      const k = Number(l.match(/ multipv (\d+)/)?.[1] || 1); if (s && job.multi) { (job.list ||= [])[k - 1] = { score: { [s[1]]: Number(s[2]) }, uci: pv[0] }; }
+      if (s && k === 1) job.res = { score: { [s[1]]: Number(s[2]) }, pv: pv.slice(0, 10) };
     } else if (l.startsWith('bestmove')) {
       const mv = l.split(/\s+/)[1];
       const res = job.res || { score: { cp: 0 }, pv: mv && mv !== '(none)' ? [mv] : [] };
-      this.current = null; job.ok(res); this.#next();
+      this.current = null; job.ok(job.multi ? (job.list || []).filter(Boolean) : res); this.#next();
     }
   }
   #fail(e) {
@@ -33,7 +34,13 @@ export class Engine {
   #next() {
     if (!this.up || this.current || !this.queue.length) return;
     const j = this.current = this.queue.shift();
+    if ((j.multi || 1) !== (this.mpv || 1)) { this.mpv = j.multi || 1; this.port.post('setoption name MultiPV value ' + this.mpv); }
     this.port.post('position fen ' + j.fen); this.port.post('go nodes ' + j.nodes);
+  }
+  // Scores for the best `multi` moves in one go (for the bots).
+  moves(fen, multi = 40, nodes = 20000) {
+    if (this.dead) return Promise.reject(this.dead);
+    return new Promise((ok, no) => { this.queue.unshift({ fen, nodes, multi, ok, no }); this.#next(); });
   }
   // Finished positions are scored by the rules, everything else by Stockfish.
   eval(fen, nodes = 40000, urgent = false) {

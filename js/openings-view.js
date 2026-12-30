@@ -1,0 +1,60 @@
+// Learn an opening by following arrows, repeat it from memory, then play on against a bot.
+import { play, sanLine } from './core.js';
+import { Chess } from '../vendor/chess.js';
+import { COURSES, steps, lineId, mastery, record, alsoRight } from './openings.js';
+import { closest } from './play.js';
+import { h, plural, show, board, sq2 } from './ui.js';
+
+const pips = (n, of) => h('span', { class: 'pips', role: 'img', 'aria-label': `${n} of ${of} lines known` }, Array.from({ length: of }, (_, i) => h('i', { class: i < n ? 'on' : '' })));
+export async function openingsHome(ctx) {
+  const st = (await ctx.S.store.get('openings')) || {}; if (ctx.S.view !== 'openings') return;
+  const rows = COURSES.map(c => ({ c, r: record(c, ctx.scoped()) }));
+  // Worst results first, as long as there are enough games to say anything.
+  const weak = rows.filter(x => x.r.n >= 3 && mastery(st, x.c) < x.c.lines.length).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0];
+  show(h('div', { class: 'narrow' }, h('h1', {}, 'Openings'), h('ul', { class: 'list' }, rows.map(({ c, r }) => h('li', {}, h('button', { class: 'item op', onclick: () => course(ctx, c) },
+    h('span', { class: 'side ' + c.color, 'aria-label': c.color === 'w' ? 'As White' : 'As Black' }), h('span', { class: 'who' }, h('strong', {}, c.name), h('span', {}, r.n ? `You won ${r.won} of ${r.n}` : c.when)), h('span', { class: 'r' }, weak?.c === c ? h('span', { class: 'tag' }, 'Start here') : null, pips(mastery(st, c), c.lines.length))))))));
+}
+async function course(ctx, c) {
+  const st = (await ctx.S.store.get('openings')) || {}, r = record(c, ctx.scoped()), l = r.left[0], end = steps(c, 0).at(-1), b = board(end.after, { color: c.color, label: `Where the main line of the ${c.name} ends up` });
+  const next = c.lines.findIndex((_, i) => (st[lineId(c, i)]?.ok || 0) < 2);
+  show(h('button', { class: 'link', onclick: () => ctx.go('openings') }, 'All openings'), h('div', { class: 'split' }, h('div', {}, h('h1', {}, c.name), h('p', { class: 'habit' }, c.idea), b.el),
+    h('div', { class: 'under' }, h('button', { class: 'main wide', onclick: () => drill(ctx, c, next < 0 ? Math.floor(Math.random() * c.lines.length) : next, next >= 0 && !st[lineId(c, next)]) }, next < 0 ? 'Practise a random line' : st[lineId(c, next)] ? 'Continue' : 'Start'),
+      r.n ? h('p', { style: 'margin-top:16px' }, `You won ${r.won} of ${r.n}.`, l && l.n > 1 ? ` ${l.n} times you played ${l.what} on move ${l.move}.` : '') : null,
+      h('ul', { class: 'list', style: 'margin-top:14px' }, c.lines.map((x, i) => { const s = st[lineId(c, i)]; return h('li', {}, h('button', { class: 'item', onclick: () => drill(ctx, c, i, !s) }, h('strong', {}, x.name), h('span', { class: 'r' }, pips(Math.min(2, s?.ok || 0), 2)))); })))));
+  scrollTo(0, 0);
+}
+function drill(ctx, c, i, guided) {
+  const st = steps(c, i), b = board(st[0].fen, { color: c.color, live: true }), side = h('div', { class: 'under' }), bar = h('div', { class: 'dots', 'aria-hidden': 'true' }); let k = 0, miss = 0;
+  const on = () => b.el.isConnected;
+  show(h('button', { class: 'link', onclick: () => course(ctx, c) }, c.name), h('div', { class: 'split' }, h('div', {}, bar, b.el), side)); scrollTo(0, 0);
+  const total = st.filter(s => s.mine).length, last = () => k ? sq2(st[k - 1].uci) : undefined;
+  const say = (big, small, cls = '') => side.replaceChildren(h('p', { class: 'ask ' + cls, 'aria-live': 'polite' }, big), h('p', { class: 'quiet small' }, small));
+  const dots = () => { const n = st.slice(0, k).filter(s => s.mine).length; bar.replaceChildren(...Array.from({ length: total }, (_, j) => h('i', { class: j < n ? 'y' : j === n ? 'now' : '' }))); };
+  async function step() {
+    if (!on() && k) return; dots(); if (k >= st.length) return end();
+    const s = st[k];
+    if (!s.mine) { b.set(s.fen, { last: last() }); if (!k) say(guided ? 'Follow the arrows' : 'From memory', c.lines[i].name); setTimeout(() => { if (!on()) return; k++; b.set(s.after, { last: sq2(s.uci) }); setTimeout(step, 380); }, 520); return; }
+    let shown = guided;
+    const ask = () => {
+      say(shown ? s.why : 'Your move', shown ? s.san : c.lines[i].name);
+      b.set(s.fen, { last: last(), arrows: shown ? [[s.uci, 'green']] : [], onMove: u => {
+        if (u === s.uci) { k++; b.set(s.after, { last: sq2(s.uci) }); say(s.why, s.san, 'ok'); return setTimeout(step, guided ? 700 : 520); }
+        const san = play(new Chess(s.fen), u).san;
+        if (alsoRight(c, s.fen, u)) { ask(); return say(`${san} is fine too`, 'This line goes another way. Try again.'); }
+        if (!shown) miss++; shown = true; ask(); say(s.why, `Not ${san}. Play ${s.san}.`, 'no');
+      } });
+      if (!shown) side.append(h('button', { class: 'link', onclick: () => { miss++; shown = true; ask(); } }, 'Show me'));
+    };
+    ask();
+  }
+  async function end() {
+    const all = (await ctx.S.store.get('openings')) || {}, id = lineId(c, i), o = all[id] || { ok: 0 };
+    if (!guided) o.ok = miss ? Math.max(0, o.ok - 1) : o.ok + 1; all[id] = o; await ctx.S.store.set('openings', all); if (!on()) return;
+    const more = c.lines.findIndex((_, j) => j !== i && (all[lineId(c, j)]?.ok || 0) < 2), bot = closest(ctx.analysed(ctx.scoped()).slice(-30));
+    side.replaceChildren(h('p', { class: 'chip good' }, guided ? 'Line learned' : miss ? `${plural(miss, 'slip')}` : 'Perfect'),
+      h('p', { class: 'quiet small num' }, sanLine(st[0].fen, st.map(s => s.uci), 20).map((s, j) => (j % 2 ? '' : j / 2 + 1 + '. ') + s).join(' ')),
+      h('button', { class: 'main wide', onclick: () => drill(ctx, c, i, false) }, guided ? 'Now from memory' : 'Again'),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: () => ctx.playFrom({ bot: bot?.id || 'dana', color: c.color, coach: true, moves: st.map(s => s.uci), events: [] }) }, 'Play on from here'), more >= 0 ? h('button', { onclick: () => drill(ctx, c, more, !all[lineId(c, more)]) }, 'Next line') : null));
+  }
+  step();
+}

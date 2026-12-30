@@ -104,3 +104,17 @@ test('ideas: a plain recapture is not called winning a piece', () => {
 test('ideas: en passant does not break the explanation', () => {
   assert.ok(lesson({ fen: '4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1', uci: 'e2e4', pattern: 'lost_pawn', best: { score: { cp: 0 }, pv: ['e1d2'] }, reply: { score: { cp: 100 }, pv: ['d4e3'] } }));
 });
+
+import { COURSES, steps, record, alsoRight } from '../js/openings.js';
+import { BOTS, botMove, epd } from '../js/bot.js';
+test('openings: every line is legal and every move of yours has a reason', () => {
+  for (const c of COURSES) c.lines.forEach((l, i) => { const s = steps(c, i); assert.equal(s.filter(x => x.mine).length, l.why.length, c.id + i); assert.ok(s.filter(x => x.mine).every(x => x.why)); });
+});
+test('openings: your record finds where you leave the line', () => {
+  const g = { color: 'b', result: 'loss', pgn: '1. e4 e5 2. Bc4 Nh6 3. d3 Nc6 0-1' }, r = record(COURSES.find(c => c.id === 'attack'), [g, g]);
+  assert.deepEqual([r.n, r.won, r.left[0].what, r.left[0].n], [2, 0, 'Nh6 instead of Nf6', 2]);
+});
+test('bots always play a legal move, also without the engine naming one', async () => {
+  const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', eng = { eval: async () => ({ pv: ['e2e4'], score: { cp: 0 } }), moves: async () => [{ uci: 'e2e4', score: { cp: 30 } }, { uci: 'a2a3', score: { cp: -20 } }] };
+  for (const b of BOTS) for (let i = 0; i < 20; i++) { const u = await botMove(fen, b, eng); assert.ok(new Chess(fen).moves({ verbose: true }).some(m => m.lan === u), b.name + ' ' + u); }
+});

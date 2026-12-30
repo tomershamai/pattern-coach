@@ -6,6 +6,7 @@ chessground 9 (lichess.org): GPL-3.0-or-later. https://github.com/lichess-org/ch
 chess.js 1.4 (Jeff Hlywa): BSD-2-Clause. https://github.com/jhlywa/chess.js
 Piece drawings "cburnett" by Colin M.L. Burnett, as distributed with chessground.
 Familjen Grotesk typeface: SIL Open Font License 1.1.
+Opening names: github.com/lichess-org/chess-openings, CC0.
 Puzzle positions: derived from the Lichess open database, CC0. https://database.lichess.org
 Copyright (c) 2025, Jeff Hlywa (jhlywa@gmail.com)
 All rights reserved.

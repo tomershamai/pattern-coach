@@ -20,6 +20,12 @@ In this folder run `python serve.py`, then open http://localhost:8000. Opening i
 - A cleared pattern can return if it creeps back.
 - The "why" texts in `js/ideas.js` are worked out from the board and the engine line. When nothing can be proven, the app says so.
 
+## Bots, coach and openings
+- Bots pick from Stockfish's scored moves; the level sets how often they slip. `rate` in `js/bot.js` is measured: costly moves per 100 when the bot plays itself. They have no real rating.
+- The coach steps in when a move costs 12 or more points of winning chances.
+- Opening lines are in `js/openings.js`. `tools/check-openings.mjs` checks every taught move with Stockfish.
+- Opening names and the bots' opening moves come from github.com/lichess-org/chess-openings (CC0).
+
 ## Changing it
 After changing any file, raise the number in `CACHE` at the top of `sw.js` so phones pick up the new engine files. Tests: `node --test tests/core.test.mjs`.
 `tools/` holds the scripts that built `data/puzzles.json`; the app does not need them.
