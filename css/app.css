@@ -1,4 +1,7 @@
 @font-face { font-family: Familjen; src: url(familjen.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
+/* iOS blurs whatever sits right under its status bar, so installed apps get a solid strip and extra room there. */
+:root { --top: env(safe-area-inset-top); }
+@media (display-mode: standalone) { :root { --top: calc(env(safe-area-inset-top) + 14px); } }
 :root {
   color-scheme: dark;
   --ground: #16211b; --sheet: #1f2d25; --ink: #edf2e9; --soft: #a5b5a9; --rule: #34463b;
@@ -8,7 +11,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 17px/1.5 Familjen, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
-main { max-width: 34rem; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom)); outline: 0; }
+main { max-width: 34rem; margin: 0 auto; padding: calc(var(--top) + 16px) 16px calc(92px + env(safe-area-inset-bottom)); outline: 0; }
 h1 { font-size: 1.9rem; line-height: 1.12; letter-spacing: -.015em; font-weight: 700; margin: 0 0 .4rem; text-wrap: balance; }
 h2 { font-size: 1.2rem; line-height: 1.25; font-weight: 700; margin: 2.2rem 0 .6rem; }
 p { margin: 0 0 .8rem; } .quiet { color: var(--soft); } .small { font-size: .9rem; }
@@ -108,3 +111,5 @@ ul.list button.bot, ul.list button.op { grid-template-columns: auto 1fr auto; al
 .opp { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin: 0 0 8px; } .ask.ok { color: var(--green); } .ask.no { color: var(--red); }
 button.warn { width: 100%; border-color: var(--clock); color: var(--clock); margin-bottom: 12px; }
 #nav button { font-size: .95rem; }
+body::before { content: ''; position: fixed; z-index: 4; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: var(--ground); }
+.head { align-items: center; } .head .status { margin: 0; min-height: 48px; } .head { margin-bottom: 14px; } .head:has(.bar) { align-items: start; } .head .bar { margin: 4px 0 6px; } .keep { margin: 0; }

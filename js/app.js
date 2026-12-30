@@ -73,10 +73,10 @@ function paintBar() { const b = $('#jobbar'); if (b && S.job?.kind === 'analyse'
 
 function statusLine() {
   const j = S.job;
-  if (j?.kind === 'import') return h('p', { class: 'quiet' }, `Getting your games from Chess.com… ${j.n ? j.n + ' so far' : ''}`);
-  if (j) return h('div', {}, h('div', { class: 'status', style: 'margin-bottom:0' }, h('span', { class: 'quiet num' }, `Checking game ${Math.min(j.done + 1, j.total)} of ${j.total}. Keep this page open.`), h('button', { class: 'link', onclick: () => { j.stop = true; toast('Stopping. Finished games are saved.'); } }, 'Stop')), h('div', { class: 'bar' }, h('b', { id: 'jobbar', style: `width:${100 * (j.done + (j.part || 0)) / j.total}%` })));
+  if (j?.kind === 'import') return h('div', { class: 'status' }, h('span', { class: 'quiet' }, `Getting your games… ${j.n || ''}`));
+  if (j) return h('div', {}, h('div', { class: 'status', style: 'margin-bottom:0' }, h('span', { class: 'num' }, `Checking ${Math.min(j.done + 1, j.total)} of ${j.total}`), h('button', { class: 'link', onclick: () => { j.stop = true; toast('Stopping. Finished games are saved.'); } }, 'Stop')), h('div', { class: 'bar' }, h('b', { id: 'jobbar', style: `width:${100 * (j.done + (j.part || 0)) / j.total}%` })), h('p', { class: 'small quiet keep' }, 'Keep the app open while it works.'));
   const n = pending().length;
-  return h('div', { class: 'status' }, h('span', { class: 'quiet num' }, n ? `${plural(n, 'game')} waiting to be checked` : `${plural(analysed(scoped()).length, 'game')} checked`), h('button', { onclick: () => n ? analysePending() : sync() }, n ? 'Continue checking' : 'Get new games'));
+  return h('div', { class: 'status' }, h('span', { class: 'quiet num' }, n ? `${plural(n, 'game')} to check` : `${plural(analysed(scoped()).length, 'game')} checked`), h('button', { onclick: () => n ? analysePending() : sync() }, n ? 'Continue' : 'Get new games'));
 }
 
 // ---------- first run ----------
