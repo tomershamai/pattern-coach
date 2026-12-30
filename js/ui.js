@@ -1,7 +1,7 @@
 // Shared building blocks: elements, the board, and the visual explanations.
 import { Chess } from '../vendor/chess.js';
 import { Chessground } from '../vendor/chessground.js';
-import { play, uciOf } from './core.js';
+import { play, uciOf, winPct, classify } from './core.js';
 import { lesson } from './ideas.js';
 
 const $ = s => document.querySelector(s), main = $('#main');
@@ -33,7 +33,10 @@ export function board(fen, { color = 'w', onMove, onTap, last, arrows = [], hit 
       drawable: { enabled: false, visible: true, autoShapes: (o.arrows || []).filter(a => a[0]).map(([u, brush]) => ({ orig: u.slice(0, 2), dest: u.slice(2, 4), brush })) } };
   };
   requestAnimationFrame(() => { if (!box.isConnected) return; api.cg = Chessground(inner, conf(fen, { onMove, onTap, last, arrows, hit })); if (api.next) { api.cg.set(api.next); } });
-  api.set = (f, o = {}) => { box.classList.toggle('play', !!(o.onMove || o.onTap)); const c = conf(f, o); if (api.cg) { api.cg.cancelMove(); api.cg.set(c); } else api.next = c; };
+  const fixed = live;                           // boards made live stay live; others wake only while a move is wanted
+  api.set = (f, o = {}) => { box.classList.toggle('play', !!(o.onMove || o.onTap)); const want = fixed || !!(o.onMove || o.onTap);
+    if (want !== live && api.cg) { live = want; api.cg.destroy(); const n = h('div'); box.replaceChildren(n); api.cg = Chessground(n, conf(f, o)); return; }
+    live = want; const c = conf(f, o); if (api.cg) { api.cg.cancelMove(); api.cg.set(c); } else api.next = c; };
   return api;
 }
 export const after = (fen, uci) => { const c = new Chess(fen); play(c, uci); return c.fen(); };
@@ -90,7 +93,17 @@ export function fromEvent(ev, { reveal = true } = {}) {
   if (ev.best.pv.length) tabs.push(lineTab('good', san(ev.best.pv[0]), ev.fen, ev.best.pv, l.goodShow, 'Best move'));
   return { tabs, cue: l.cue, cueFor: l.badShow && tabs[0]?.kind === 'bad' && l.badShow.cue !== null && l.bad ? 'bad' : 'good', words: [tabs[0]?.kind === 'bad' && l.bad && [`Why ${tabs[0].label} fails`, l.bad], l.good && [`Why ${tabs.at(-1).label} works`, l.good], l.cue && [l.cue[0], l.cue[1]]].filter(Boolean) };
 }
-export function demo(b, spec, { auto = true, more } = {}) {
+// What happens after any move here? Used when trying things out.
+export async function judge(eng, fen, u, best) {
+  best ||= await eng.eval(fen, 100000, true); const f = after(fen, u), mate = new Chess(f).isCheckmate(), reply = await eng.eval(f, 100000, true);
+  const loss = winPct(best.score) - 100 + winPct(reply.score), ok = mate || u === best.pv[0] || (best.score.mate > 0 && best.score.mate <= 3 ? reply.score.mate < 0 : loss < 6);
+  if (ok) { const d = fromEvent({ fen, uci: null, reply: null, best: { score: best.score, pv: [u, ...reply.pv] }, pattern: 'drift' }, { reveal: false }), tab = d.tabs[0]; if (mate) tab.cap = 'Checkmate'; else if (tab.cap === 'Best move' && u !== best.pv[0]) tab.cap = 'Works too'; return { ok, tab: Object.assign(tab, { cue: d.cue?.[0] === 'Habit' ? null : d.cue, words: d.words }) }; }
+  const d = fromEvent({ fen, uci: u, loss, best, reply, ...classify(fen, u, best, reply) });
+return { ok, tab: Object.assign(d.tabs[0], { cue: d.cueFor === 'bad' ? d.cue : null, words: d.words.filter(w => / fails$/.test(w[0]) || (d.cueFor === 'bad' && w[0] === d.cue?.[0])) }) };
+}
+// explore: { fen, best, engine } lets you try other moves. hidden: the answer, kept back until asked for.
+export function demo(b, spec, { auto = true, more, explore, hidden, onFound } = {}) {
+  spec = { ...spec, tabs: [...spec.tabs] };
   const box = h('div', { class: 'demo' }); let t = spec.tabs[0], k = 0, timer = 0;
   const stop = () => { clearTimeout(timer); timer = 0; };
   const paint = () => {
@@ -102,8 +115,24 @@ export function demo(b, spec, { auto = true, more } = {}) {
     box.replaceChildren(
       spec.tabs.length > 1 ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which move to show' }, spec.tabs.map(x => h('button', { class: x.kind, 'aria-pressed': String(x === t), onclick: () => run(x) }, x.kind === 'bad' ? '✕ ' : '✓ ', x.label))) : null || '',
       h('div', { class: 'cap ' + t.kind, 'aria-live': 'polite' }, h('span', {}, k >= t.key ? (k === t.key ? t.cap : t.sans[k - 1]) : k ? t.sans[k - 1] : '…'), h('span', { class: 'ctl' }, btn('Back', 'M15 5l-7 7 7 7', () => { stop(); k--; paint(); }, k === 0), btn('Forward', 'M9 5l7 7-7 7', () => { stop(); k++; paint(); }, k === t.mv.length), btn('Replay', 'M5 12a7 7 0 1 0 2.5-5.4M5 4v4h4', () => run(t)))),
-      spec.cue && (!spec.cueFor || spec.tabs.length < 2 || spec.cueFor === t.kind) ? h('div', { class: 'spot' }, pic(spec.cue[3]), h('div', {}, h('strong', {}, spec.cue[0] === 'Habit' ? 'Remember' : spec.cue[0]), h('span', {}, spec.cue[2]))) : '',
-      more ? more : '');
+      t.cue || (spec.cue && t.cue !== null) && (!spec.cueFor || spec.tabs.length < 2 || spec.cueFor === t.kind) ? spot(t.cue || spec.cue) : '',
+      explore ? h('div', { class: 'row try' }, h('button', { onclick: tryMove }, 'Try another move'), hidden && h('button', { onclick: reveal }, 'Show answer')) : '',
+      t.words ? (t.words.length ? words(t.words) : '') : hidden || !more ? '' : more);
+  };
+  const spot = c => h('div', { class: 'spot' }, pic(c[3]), h('div', {}, h('strong', {}, c[0] === 'Habit' ? 'Remember' : c[0]), h('span', {}, c[2])));
+  const reveal = () => { const a = hidden; hidden = null; more = a.more; Object.assign(spec, { cue: a.cue, cueFor: a.cueFor }); for (const x of a.tabs) if (!spec.tabs.some(y => y.label === x.label)) spec.tabs.push(x); run(spec.tabs.find(x => x.kind === 'good') || spec.tabs.at(-1)); };
+  const tryMove = () => {
+    stop(); if (b.el.getBoundingClientRect().top < 0) b.el.scrollIntoView({ block: 'start' });
+    const wait = msg => box.replaceChildren(h('div', { class: 'cap' }, h('span', {}, msg), h('button', { onclick: () => run(t) }, 'Cancel')));
+    const want = () => b.set(explore.fen, { last: explore.last, onMove: async u => {
+      box.replaceChildren(h('div', { class: 'cap' }, h('span', { class: 'quiet' }, 'Checking…'))); b.set(after(explore.fen, u), { last: sq2(u) });
+      let r; try { r = await judge(explore.engine(), explore.fen, u, explore.best); } catch { wait("The engine didn't answer. Try again."); return want(); }
+      if (!box.isConnected) return;
+      const x = r.tab, same = spec.tabs.find(y => y.label === x.label);
+      if (!same) spec.tabs = [...spec.tabs.filter(y => !y.extra), Object.assign(x, { extra: true })];   // keep the row short: one extra try at a time
+      if (r.ok) { hidden = null; onFound?.(); } run(same || x);
+    } });
+    wait('Your move'); want();
   };
   const run = x => { stop(); t = x; k = calmMotion() ? t.key : 0; paint(); const go = () => { if (k >= t.key || !box.isConnected) return; k++; paint(); timer = setTimeout(go, 900); }; if (k < t.key) timer = setTimeout(go, 500); };
   if (auto) setTimeout(() => run(t), 30); else { k = 0; const paint0 = paint; paint0(); b.set(t.fens[0], { arrows: spec.tabs.map(x => [x.mv[0], x.kind === 'bad' ? 'red' : 'green']) }); box.querySelector('.cap span').textContent = t.cap; }

@@ -1,7 +1,7 @@
 import { Chess } from '../vendor/chess.js';
 import { PATTERNS, NAME, explain, play, sanLine, resort, RULES_VERSION, uciOf, winPct, threatened, seeSquare, flipTurn } from './core.js';
 import { lessonLine, lessonThreat } from './ideas.js';
-import { h, plural, date, toast, show, board, after, sq2, demo, lineTab, fromEvent, words, swing } from './ui.js';
+import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, words, swing } from './ui.js';
 import { playHome, playFrom, leavePlay } from './play.js';
 import { openingsHome } from './openings-view.js';
 import { browserEngine } from './engine.js';
@@ -164,7 +164,7 @@ function gameView(g, i = 0) {
   const paint = () => {
     const e = ev[k], san = play(new Chess(e.fen), e.uci).san, n = Math.floor(e.ply / 2) + 1, d = fromEvent(e);
     text.replaceChildren(h('p', { class: 'ask' }, `${n}. ${san}`, h('span', { class: 'mark' }, e.loss >= 20 ? '??' : '?'), h('span', { class: 'quiet small num', style: 'float:right' }, `${k + 1} of ${ev.length}`)),
-      demo(b, d, { more: words(d.words, explain(e)) }), swing(Math.round(winPct(e.best.score)), Math.round(100 - winPct(e.reply.score))),
+      demo(b, d, { more: words(d.words, explain(e)), explore: { fen: e.fen, best: e.best, engine } }), swing(Math.round(winPct(e.best.score)), Math.round(100 - winPct(e.reply.score))),
       h('p', { class: 'small' }, h('button', { class: 'link', onclick: () => patternView(e.pattern) }, PATTERNS[e.pattern].title), e.fast ? ` Played in ${Math.round(e.spent)}s.` : e.low ? ' Almost out of time.' : ''),
       h('div', { class: 'row' }, h('button', { disabled: k === 0, onclick: () => { k--; paint(); } }, 'Previous'), h('button', { class: 'main', disabled: k === ev.length - 1, onclick: () => { k++; paint(); } }, 'Next')));
   };
@@ -204,7 +204,7 @@ function question(q, i, n, res, pattern, next) {
     if (!old) S.set.level = Math.max(400, Math.min(2000, S.set.level + (right ? 15 : -20)));
     const nb = h('button', { class: 'main wide next', onclick: next }, i + 1 < n ? 'Next' : 'Finish');
     const chip = h('p', { class: 'chip ' + (right ? 'good' : 'bad') }, right ? 'Right' : 'Not this time');
-    out.replaceChildren(chip, learn?.tabs.length ? demo(b, learn, { more: words(learn.words, text) }) : h('p', {}, text), nb);
+    out.replaceChildren(chip, learn?.tabs.length ? demo(b, learn, { more: words(learn.words, text), onFound: () => { if (!right) { chip.className = 'chip good'; chip.textContent = 'Found it'; } }, explore: { fen: learn.at || q.fen, best: learn.at && learn.at !== q.fen ? null : (q.ev || q).best, last: q.last, engine }, hidden: learn.hidden && { ...learn.hidden, more: words(learn.hidden.words, learn.hidden.text) } }) : h('p', {}, text), nb);
     out.classList.add('told'); await S.store.put('items', it); await S.store.set('settings', S.set);
   };
   const giveUp = f => h('button', { class: 'link', onclick: f }, 'Show me');
@@ -233,9 +233,14 @@ function question(q, i, n, res, pattern, next) {
     const reveal = () => { const l = q.line.slice(k); b.set(fen, { arrows: [[l[0], 'green']] }); };
     const answer = () => { const l = sanLine(fen, q.line.slice(k), 9), end = l.at(-1).endsWith('#') ? ', which is checkmate' : ''; return l.length > 1 ? `The move was ${l[0]}. It goes ${l.join(' ')}${end}.` : `The move was ${l[0]}${end}.`; };
     const ask = () => { say(k ? 'Good. Keep going.' : `Find the best move for ${side}.`, giveUp(() => { finish(false, answer(), reveal, learn); }));
-      b.set(fen, { last: k ? sq2(q.line[k - 1]) : q.last, onMove: u => {
+      b.set(fen, { last: k ? sq2(q.line[k - 1]) : q.last, onMove: async u => {
         const c = new Chess(fen); const m = play(c, u);
-        if (u !== q.line[k] && !c.isCheckmate()) return finish(false, `${m.san} misses it. ${answer()}`, reveal, learn);
+        if (u !== q.line[k] && !c.isCheckmate()) {
+          out.append(h('p', { class: 'quiet' }, 'Checking your move…')); const at = fen, j = await judge(engine(), at, u, null).catch(() => null); if (closed) return;
+          if (!j) return finish(false, `${m.san} misses it. ${answer()}`, reveal, learn);
+          if (j.ok) return finish(true, `${m.san} works too.`, null, { tabs: [j.tab, ...learn.tabs], cue: learn.cue, words: learn.words, at });
+          return finish(false, `${m.san} misses it.`, null, { tabs: [j.tab], words: [], at, hidden: { ...learn, text: answer(), tabs: [lineTab('good', play(new Chess(at), q.line[k]).san, at, q.line.slice(k), k ? null : L.goodShow, 'The solution')] } });
+        }
         fen = c.fen(); k++; if (c.isCheckmate() || k >= q.line.length) return finish(true, c.isCheckmate() ? `${m.san} is checkmate.` : `${m.san} finishes it.`, null, learn);
         setTimeout(() => { if (closed) return; fen = after(fen, q.line[k]); k++; ask(); }, 350);
       } }); };
@@ -246,8 +251,13 @@ function question(q, i, n, res, pattern, next) {
     const learn = fromEvent(q.ev || q, { reveal: !!q.ev });
     const reveal = () => b.set(q.fen, { arrows: [[e.best.pv[0], 'green'], q.ev ? [q.uci, 'red'] : ['', '']] });
     say(q.ev ? `Find something better than ${played}.` : `Find a strong move for ${side}.`, giveUp(() => finish(false, truth, reveal, learn)));
-    b.set(q.fen, { onMove: async u => { const san = play(new Chess(q.fen), u).san; if (q.ev && u === q.uci) return finish(false, 'That is the move from the game. ' + truth, reveal, learn); out.append(h('p', { class: 'quiet' }, 'Checking your move…')); const ok = await holds(q.fen, u, e.best);
-      finish(ok, ok ? (san === best ? `${san} is the best move here. ` : `${san} works too. The engine's pick was ${best}. `) + (q.ev ? truth : '') : `${san} doesn't solve it. ${truth}`, reveal, learn); } });
+    b.set(q.fen, { onMove: async u => {
+      const san = play(new Chess(q.fen), u).san; b.set(after(q.fen, u), { last: sq2(u) }); out.append(h('p', { class: 'quiet' }, 'Checking your move…'));
+      const j = await judge(engine(), q.fen, u, e.best).catch(() => null); if (closed) return;
+      if (!j) return finish(false, truth, reveal, learn);
+      if (j.ok) return finish(true, san === best ? `${san} is the best move here.` : `${san} works too. The engine's pick was ${best}.`, null, { ...learn, tabs: san === best ? [...learn.tabs].reverse() : [j.tab, ...learn.tabs.filter(x => x.label !== san)] });
+      finish(false, truth, null, { tabs: [j.tab], words: [], hidden: { ...learn, text: truth } });
+    } });
   }
 }
 // "What can they take?": show the capture, then (in your own games) what to do about it.

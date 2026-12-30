@@ -113,3 +113,5 @@ button.warn { width: 100%; border-color: var(--clock); color: var(--clock); marg
 #nav button { font-size: .95rem; }
 body::before { content: ''; position: fixed; z-index: 4; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: var(--ground); }
 .head { align-items: center; } .head .status { margin: 0; min-height: 48px; } .head { margin-bottom: 14px; } .head:has(.bar) { align-items: start; } .head .bar { margin: 4px 0 6px; } .keep { margin: 0; }
+.try { margin: 0 0 8px; } .demo .cap > button { flex: none; }
+.demo { margin-bottom: 12px; }
