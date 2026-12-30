@@ -159,7 +159,7 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
     quest && hidden ? wait(quest, 'Play it on the board.') : wait('Go on, try another move', 'Play anything. I will show you where it leads.'); want();
   };
   const run = x => { stop(); t = x; k = calmMotion() ? t.key : 0; paint(); const go = () => { if (k >= t.key || !box.isConnected) return; k++; paint(); timer = setTimeout(go, 1000); }; if (k < t.key) timer = setTimeout(go, 700); };
-  if (auto) setTimeout(() => run(t), 30);
+  if (auto) run(t);                               // straight away, so nothing flickers between moves
   else { paint(); b.set(t.fens[0], { arrows: spec.tabs.map(x => [x.mv[0], x.kind === 'bad' ? 'red' : 'green']) }); box.querySelector('.talk').replaceWith(talk(t.cap, t.say, { tone: t.kind })); }
   return box;
 }

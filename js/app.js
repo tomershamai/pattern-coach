@@ -127,7 +127,7 @@ function home() {
   const next = queue(games, S.focus), sp = speedInsight(games);
   const b = ex && board(ex.e.fen, { color: ex.g.color, label: 'Example from your own game' });
   show(top, h('div', { class: 'split' },
-    h('div', {}, h('p', { class: 'quiet', style: 'margin:0' }, 'What to work on now'), h('h1', {}, P.title), h('p', { class: 'habit' }, P.habit), h('button', { class: 'main wide', style: 'margin-bottom:22px', onclick: () => { S.view = 'train'; drawNav(); startSession(f.pattern); } }, 'Train this'), b && [b.el, h('div', { class: 'under' }, demo(b, fromEvent(ex.e), { auto: false })), h('button', { class: 'link', onclick: () => patternView(f.pattern) }, `All ${was.count} times it happened`)]),
+    h('div', {}, h('p', { class: 'quiet', style: 'margin:0' }, 'What to work on now'), h('h1', {}, P.title), h('p', { class: 'habit' }, P.habit), h('button', { class: 'main wide', style: 'margin-bottom:22px', onclick: () => { S.view = 'train'; drawNav(); startSession(f.pattern); } }, 'Train this'), b && [h('div', { class: 'stack' }, b.el, h('div', { class: 'under' }, demo(b, fromEvent(ex.e), { auto: false }))), h('button', { class: 'link', onclick: () => patternView(f.pattern) }, `All ${was.count} times it happened`)]),
     h('div', { class: 'under' },
       h('h2', {}, 'In your real games since'), h('div', { class: 'rank', role: 'img', 'aria-label': say }, cells), h('p', { class: 'small quiet num' }, say),
       next.length ? [h('h2', {}, 'Next in line'), patternList(next.slice(0, 4))] : null, insights(sp),
