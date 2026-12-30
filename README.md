@@ -24,6 +24,7 @@ In this folder run `python serve.py`, then open http://localhost:8000. Opening i
 - Bots pick from Stockfish's scored moves; the level sets how often they slip. `rate` in `js/bot.js` is measured: costly moves per 100 when the bot plays itself. They have no real rating.
 - The coach steps in when a move costs 12 or more points of winning chances.
 - Opening lines are in `js/openings.js`. `tools/check-openings.mjs` checks every taught move with Stockfish.
+- The bars in the Openings tab compare each opening's results below a 1000 rating with the average for that side: LWSED (3.06M Lichess games, September 2026), Chessigma (Chess.com games, October 2025 to October 2026) and Chessbook. The numbers are in `EDGE` in `js/openings.js`.
 - Opening names and the bots' opening moves come from github.com/lichess-org/chess-openings (CC0).
 
 ## Changing it

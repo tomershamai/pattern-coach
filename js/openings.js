@@ -82,7 +82,7 @@ export const COURSES = [
 // Results below a 1000 rating: points scored minus the average for that side in the same data.
 // l = LWSED (3.06M Lichess blitz/rapid games, Sept 2026), c = Chessigma (Chess.com blitz/rapid, Oct 2025 to Oct 2026).
 // Vienna: no average available, but Chessbook puts it level with the Italian. King's Indian: only 1,561 games.
-export const EDGE = { scotch: 6, qg: 2.9, london: 2.1, italian: 1.7, ruy: 1.6, vienna: 1.7, caro: 3.9, french: 2.1, sicilian: 1.8, kid: 3, e5: -0.7, d4: -0.3 };
+export const EDGE = { scotch: 6, qg: 2.9, london: 2.1, italian: 1.7, ruy: 1.6, vienna: 1.7, caro: 3.9, french: 2.1, sicilian: 1.8, kid: 2, e5: -0.7, d4: -0.3 };
 const ROUGH = new Set(['vienna', 'kid']);
 export const strength = id => EDGE[id] === undefined ? null : { bars: EDGE[id] >= 2.5 ? 3 : EDGE[id] >= 1 ? 2 : 1, text: ROUGH.has(id) ? 'Above average, on less data' : EDGE[id] >= 1 ? `Scores ${Math.round(EDGE[id])}% above average` : 'Scores about average' };
 
