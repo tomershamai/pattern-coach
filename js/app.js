@@ -257,7 +257,8 @@ function question(q, i, n, res, pattern, next) {
         const j = await judge(engine(), q.fen, u, e.best).catch(() => null); if (closed) return;
         if (!j) return finish(false, truth, reveal, learn);
         // Only the move just chosen is explained here; the one from the game was covered first.
-        const best1 = learn.tabs.filter(x => x.kind === 'good');
+        const avoided = learn.cueFor === 'bad' && { fork: 'Avoids the fork', skewer: 'Avoids the skewer', discovered: 'Avoids the discovered attack', backrank: 'Avoids the back-rank mate' }[learn.cue?.[3]];
+        const best1 = learn.tabs.filter(x => x.kind === 'good').map(x => ({ ...x, cap: x.cap === 'Best move' && avoided ? avoided : x.cap, cue: learn.cueFor === 'good' ? learn.cue : null }));
         if (j.ok) return finish(true, san === best ? `${san} is the best move here.` : `${san} works too. The engine's pick was ${best}.`, null, { ...learn, cueFor: 'good', tabs: san === best ? best1 : [j.tab, ...best1] });
         finish(false, truth, null, { tabs: [j.tab], words: [], hidden: { ...learn, tabs: best1, text: truth } });
       } });
