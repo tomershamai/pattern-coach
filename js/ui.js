@@ -53,35 +53,6 @@ export const after = (fen, uci) => { const c = new Chess(fen); play(c, uci); ret
 export const sq2 = u => [u.slice(0, 2), u.slice(2, 4)];
 
 
-// ---------- pattern pictures ----------
-// Tiny diagrams: green = attacker, red = target, grey = in between. Coordinates on a 4x4 board.
-const PIC = {
-  fork: { a: [[1, 2]], t: [[0, 0], [3, 1]], l: [[1, 2, 0, 0], [1, 2, 3, 1]] },
-  discovered: { a: [[0, 3], [2, 3]], m: [[1, 2]], t: [[3, 0]], l: [[0, 3, 3, 0]], d: [[1, 2, 2, 3]] },
-  skewer: { a: [[0, 1]], t: [[2, 1], [3, 1]], l: [[0, 1, 3, 1]] },
-  defender: { a: [[0, 3]], t: [[3, 0]], m: [[2, 1]], x: [[2, 1]], l: [[0, 3, 2, 1]] },
-  pinned: { a: [[0, 2]], m: [[2, 2]], t: [[3, 2]], l: [[0, 2, 3, 2]] },
-  loose: { a: [[0, 3]], t: [[3, 0]], l: [[0, 3, 3, 0]], ring: [[3, 0]] },
-  cheap: { s: [[1, 2]], t: [[2, 1]], big: true, l: [[1, 2, 2, 1]] },
-  count: { a: [[0, 3], [0, 1]], t: [[2, 1]], m: [[3, 0]], l: [[0, 3, 2, 1], [0, 1, 2, 1]] },
-  backrank: { a: [[0, 0]], t: [[2, 0]], m: [[1, 1], [2, 1], [3, 1]], l: [[0, 0, 2, 0]] },
-  mate: { a: [[1, 1], [0, 3]], t: [[2, 0]], l: [[1, 1, 2, 0], [0, 3, 1, 1]] },
-  chase: { s: [[1, 3]], t: [[2, 2]], l: [[1, 3, 2, 2]], d: [[2, 2, 3, 0]] },
-  clear: { a: [[1, 3]], m: [[2, 1]], t: [[1, 0]], l: [[1, 3, 1, 0]], d: [[1, 1, 2, 1]] },
-  promo: { a: [[1, 2]], l: [[1, 2, 1, 0]], ring: [[1, 0]] },
-};
-export function pic(id, size = 64) {
-  const p = PIC[id]; if (!p) return null; const c = v => v * 16 + 8, S = [];
-  for (let i = 0; i < 16; i++) S.push(`<rect x="${(i % 4) * 16}" y="${(i >> 2) * 16}" width="16" height="16" fill="var(--sq-${(i % 4 + (i >> 2)) % 2 ? 'dark' : 'light'})"/>`);
-  const line = (l, dash) => { const [x, y, u, v] = l.map(c), n = Math.hypot(u - x, v - y), e = [u - (u - x) / n * 6, v - (v - y) / n * 6]; return `<line x1="${x}" y1="${y}" x2="${e[0]}" y2="${e[1]}" stroke="#14532d" stroke-width="2.6" ${dash ? 'stroke-dasharray="3 3"' : 'marker-end="url(#ah)"'}/>`; };
-  (p.l || []).forEach(l => S.push(line(l))); (p.d || []).forEach(l => S.push(line(l, true)));
-  const dot = (cl, r, f) => (p[cl] || []).forEach(([x, y]) => S.push(`<circle cx="${c(x)}" cy="${c(y)}" r="${r}" fill="${f}" stroke="#fff" stroke-width="1.2"/>`));
-  dot('a', 5, '#1f7a44'); dot('s', 3.6, '#1f7a44'); dot('m', 4.4, '#7b857e'); dot('t', p.big ? 6.6 : 5, '#c0322b');
-  (p.ring || []).forEach(([x, y]) => S.push(`<circle cx="${c(x)}" cy="${c(y)}" r="7.4" fill="none" stroke="#c0322b" stroke-width="1.6" stroke-dasharray="3 2"/>`));
-  (p.x || []).forEach(([x, y]) => S.push(`<path d="M${c(x) - 4} ${c(y) - 4}l8 8m0-8l-8 8" stroke="#c0322b" stroke-width="2.4"/>`));
-  const w = h('span', { class: 'pic', 'aria-hidden': 'true' }); w.innerHTML = `<svg viewBox="0 0 64 64" width="${size}" height="${size}"><defs><marker id="ah" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="3.6" markerHeight="3.6" orient="auto"><path d="M0 0L6 3L0 6z" fill="#14532d"/></marker></defs>${S.join('')}</svg>`; return w;
-}
-
 // ---------- visual explanation ----------
 // Plays a line on the board up to the moment that matters, and marks it there.
 export function lineTab(kind, label, fen, moves, show, fallback, say) {
@@ -111,8 +82,8 @@ export async function judge(eng, fen, u, best) {
   const d = fromEvent({ fen, uci: u, loss, best, reply, ...classify(fen, u, best, reply) });
 return { ok, tab: Object.assign(d.tabs[0], { cue: d.cueFor === 'bad' ? d.cue : null }) };
 }
-// If the coach has more to say than fits, tighten the text first, then drop the side notes.
-const fitTalk = () => { const t = main.matches('.fit') && main.querySelector('.talk'); if (!t) return; const box = t.parentElement; box.classList.remove('t1', 't2'); for (const c of ['t1', 't2']) if (t.scrollHeight - t.clientHeight > 2) box.classList.add(c); };
+// The bubble never changes size. If the coach has more to say than fits, the text gets a little smaller.
+const fitTalk = () => { const t = main.matches('.fit') && main.querySelector('.bubble'); if (!t) return; const box = t.parentElement.parentElement; box.classList.remove('t1', 't2'); for (const c of ['t1', 't2']) if (t.scrollHeight - t.clientHeight > 2) box.classList.add(c); };
 new MutationObserver(fitTalk).observe(main, { childList: true, subtree: true }); addEventListener('resize', fitTalk); document.fonts?.ready.then(fitTalk);
 const ICON = { back: 'M15 5l-7 7 7 7', fwd: 'M9 5l7 7-7 7', again: 'M5 12a7 7 0 1 0 2.5-5.4M5 4v4h4' };
 export const iconBtn = (label, icon, onclick, disabled, cls = '') => { const x = h('button', { class: 'ic ' + cls, 'aria-label': label, title: label, disabled, onclick }); x.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${ICON[icon]}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`; return x; };
@@ -129,7 +100,7 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
   const me = () => t.fens[0].split(' ')[1], stop = () => { clearTimeout(timer); timer = 0; };
   const told = () => {                              // what the coach says at this point of the line
     const yours = (k - 1) % 2 === 0, san = t.sans[k - 1], tone = t.kind;
-    if (k === t.key) { const cue = t.cue || (t.cue !== null && spec.cue && (!spec.cueFor || spec.tabs.length < 2 || spec.cueFor === t.kind) ? spec.cue : null); return talk(t.cap, t.say, { tone, extra: cue ? h('div', { class: 'spot' }, pic(cue[3], 44), h('span', {}, cue[2])) : null }); }
+    if (k === t.key) return talk(t.cap, t.say, { tone });
     if (!k) return talk(intro || (t.kind === 'bad' ? `Let's look at ${t.label}` : `Try ${t.label}`), aside && intro ? aside : 'Watch the board.', { tone });
     const takes = san.includes('x'), who = yours ? 'You' : 'They';
     return talk(k < t.key && intro ? intro : null, san.endsWith('#') ? `${san}. Checkmate.` : `${who} ${takes ? 'take' : 'play'} ${san}.`, { tone });
