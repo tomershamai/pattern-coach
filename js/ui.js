@@ -128,7 +128,7 @@ export async function judge(eng, fen, u, best) {
 return { ok, tab: Object.assign(d.tabs[0], { cue: d.cueFor === 'bad' ? d.cue : null }) };
 }
 // The bubble never changes size. If the coach has more to say than fits, the text gets a little smaller.
-const fitTalk = () => { const t = main.matches('.fit') && main.querySelector('.bubble'); if (!t) return; const box = t.parentElement.parentElement; box.classList.remove('t1', 't2'); for (const c of ['t1', 't2']) if (t.scrollHeight - t.clientHeight > 2) box.classList.add(c); };
+const fitTalk = () => { const t = main.matches('.fit') && main.querySelector('.bubble'); if (!t) return; const box = t.parentElement.parentElement; box.classList.remove('t1', 't2', 't3'); for (const c of ['t1', 't2', 't3']) if (t.scrollHeight - t.clientHeight > 2) box.classList.add(c); };
 new MutationObserver(fitTalk).observe(main, { childList: true, subtree: true }); addEventListener('resize', fitTalk); document.fonts?.ready.then(fitTalk);
 const ICON = { back: 'M15 5l-7 7 7 7', fwd: 'M9 5l7 7-7 7', again: 'M5 12a7 7 0 1 0 2.5-5.4M5 4v4h4' };
 export const iconBtn = (label, icon, onclick, disabled, cls = '') => { const x = h('button', { class: 'ic ' + cls, 'aria-label': label, title: label, disabled, onclick }); x.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${ICON[icon]}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`; return x; };
@@ -199,7 +199,7 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
     quest && hidden ? wait(quest, 'Play it on the board.') : wait('Go on, try another move', 'Play anything. I will show you where it leads.'); want();
   };
   // Always from the first position, also when the device has animations switched off: pieces then jump instead of glide.
-  const run = (x, from = 0) => { stop(); t = x; k = Math.min(from, x.key); paint(); const go = () => { if (k >= t.key || !box.isConnected) return; k++; paint(); timer = setTimeout(go, canTry() ? 2200 : 1000); }; if (k < t.key) timer = setTimeout(go, from ? 1000 : 1600); };
+  const run = (x, from = 0) => { stop(); t = x; k = Math.min(from, x.key); paint(); const go = () => { if (k >= t.key || !box.isConnected) return; if (document.querySelector('dialog[open]')) { timer = setTimeout(go, 600); return; } k++; paint(); timer = setTimeout(go, canTry() ? 2200 : 1000); }; if (k < t.key) timer = setTimeout(go, from ? 1000 : 1600); };
   if (live) still(); else if (auto) run(t);                               // straight away, so nothing flickers between moves
   else { paint(); b.set(t.fens[0], { arrows: spec.tabs.map(x => [x.mv[0], x.kind === 'bad' ? 'red' : 'green']) }); box.querySelector('.talk').replaceWith(talk(t.cap, t.say, { tone: t.kind })); }
   return box;

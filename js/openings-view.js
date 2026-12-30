@@ -29,6 +29,7 @@ export async function openingsHome(ctx) {
 }
 const bars = n => h('span', { class: 'bars', role: 'img', 'aria-label': `${n} of 3` }, [0, 1, 2].map(i => h('i', { class: i < n ? 'on' : '' })));
 export async function course(ctx, c) {
+  ctx.redraw = () => course(ctx, c);
   const st = (await ctx.S.store.get('openings')) || {}, pr = ((await ctx.S.store.get('practice')) || {})[c.id], lv = level(ctx.scoped(), ctx.S.set.partner), foe = BOTS.find(b => b.id === lv.pick), ready = c.lines.some((_, i) => st[lineId(c, i)]), r = record(c, ctx.scoped()), l = r.left[0], end = steps(c, 0).at(-1), b = board(end.after, { color: c.color, label: `Where the main line of the ${c.name} ends up` });
   const next = c.lines.findIndex((_, i) => (st[lineId(c, i)]?.ok || 0) < 2);
   show(h('button', { class: 'link', onclick: () => ctx.go('openings') }, 'All openings'), h('div', { class: 'split' }, h('div', {}, h('h1', {}, c.name), h('p', { class: 'habit' }, c.idea), b.el),

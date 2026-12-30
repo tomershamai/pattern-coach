@@ -7,6 +7,7 @@ import { playHome, playFrom, leavePlay, closest } from './play.js';
 import { BOTS } from './bot.js';
 import { portrait } from './faces.js';
 import { THEMES, PIECES, applyLook, swatch } from './look.js';
+applyLook((() => { try { const [, theme, pieces] = JSON.parse(localStorage.getItem('pc-look')); return { theme, pieces }; } catch { return {}; } })());
 import { openingsHome } from './openings-view.js';
 import { browserEngine } from './engine.js';
 import { analyseGame } from './analyse.js';
@@ -69,18 +70,25 @@ const VIEWS = { home: ['Focus', home], train: ['Train', trainHome], openings: ['
 // What the other screens need from here.
 const ctx = { S, engine, go: (...a) => go(...a), setView: v => { S.view = v; drawNav(); }, scoped, analysed, review: (...a) => gameView(...a), playFrom: o => { leavePlay(); S.view = 'play'; drawNav(); playFrom(ctx, o); } };
 let enterT; function enter() { if (!moving()) return; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => main.classList.remove('enter'), 700); }
-function go(view, ...args) { leavePlay(); S.view = view; drawNav(); (VIEWS[view]?.[1] || settings)(...args); enter(); scrollTo(0, 0); main.focus({ preventScroll: true }); }
+// Settings open over the page you are on, so nothing is lost.
+const panel = h('dialog', { id: 'panel', 'aria-label': 'Settings' }); document.body.append(panel);
+const gear = h('button', { id: 'gear', 'aria-label': 'Settings', title: 'Settings', onclick: () => openSettings() }, glyph('settings', 23)); document.body.append(gear);
+let partnerThen;
+panel.addEventListener('close', () => { document.body.append($('#toast')); panel.replaceChildren(); if (S.store && S.set.partner !== partnerThen && !main.matches('.fit')) ctx.redraw?.(); });
+panel.addEventListener('click', e => { if (e.target === panel) panel.close(); });
+function openSettings() { if (!S.store) return; partnerThen = S.set.partner; settings(); if (!panel.open) { panel.showModal(); panel.append($('#toast')); } panel.scrollTop = 0; }
+function go(view, ...args) { if (view === 'settings') return openSettings(); if (panel.open) panel.close(); ctx.redraw = VIEWS[view] ? () => VIEWS[view][1](...args) : null; leavePlay(); S.view = view; drawNav(); VIEWS[view][1](...args); enter(); scrollTo(0, 0); main.focus({ preventScroll: true }); }
 const inkBar = h('span', { class: 'ink', 'aria-hidden': 'true' });
 function drawNav() {
-  nav.hidden = false;
-  if (!nav.childElementCount) nav.replaceChildren(inkBar, ...[...Object.entries(VIEWS).map(([k, [t]]) => [k, t]), ['settings', 'Settings']].map(([k, t]) => h('button', { 'data-v': k, class: k === 'settings' ? 'wideonly' : null, onclick: () => go(k) }, glyph(k), h('span', {}, t))));
+  nav.hidden = gear.hidden = false;
+  if (!nav.childElementCount) nav.replaceChildren(inkBar, ...[...Object.entries(VIEWS).map(([k, [t]]) => [k, t]), ['settings', 'Settings']].map(([k, t]) => h('button', { 'data-v': k, class: k === 'settings' ? 'wideonly' : null, onclick: () => k === 'settings' ? openSettings() : go(k) }, glyph(k), h('span', {}, t))));
   for (const b of nav.querySelectorAll('button')) b.dataset.v === S.view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   moveInk();
 }
 // The marker slides to the open tab.
 function moveInk() { const b = nav.querySelector('[aria-current]'); inkBar.style.opacity = b?.offsetWidth ? 1 : 0; if (b?.offsetWidth) { inkBar.style.setProperty('--x', b.offsetLeft + 'px'); inkBar.style.setProperty('--y', b.offsetTop + 'px'); inkBar.style.setProperty('--w', b.offsetWidth + 'px'); inkBar.style.setProperty('--h', b.offsetHeight + 'px'); } }
 addEventListener('resize', moveInk); document.fonts?.ready.then(moveInk);
-function refresh() { if (S.view === 'home' && S.store) home(); else if (S.view === 'settings' && S.store && !S.job) settings(); else paintBar(); }
+function refresh() { if (S.view === 'home' && S.store) home(); else if (panel.open && S.store && !S.job) { const y = panel.scrollTop; settings(); panel.append($('#toast')); panel.scrollTop = y; } else paintBar(); }
 function paintBar() { const b = $('#jobbar'); if (b && S.job?.kind === 'analyse') b.style.width = (100 * (S.job.done + (S.job.part || 0)) / S.job.total) + '%'; }
 
 function statusLine() {
@@ -93,7 +101,7 @@ function statusLine() {
 
 // ---------- first run ----------
 function welcome(msg) {
-  nav.hidden = true; const inp = h('input', { type: 'text', id: 'u', autocapitalize: 'none', autocomplete: 'username', spellcheck: 'false', required: true });
+  if (panel.open) panel.close(); nav.hidden = gear.hidden = true; const inp = h('input', { type: 'text', id: 'u', autocapitalize: 'none', autocomplete: 'username', spellcheck: 'false', required: true });
   show(h('h1', {}, 'Find the mistake that keeps costing you games'), h('p', { class: 'quiet' }, 'Your recent Chess.com games are checked on this device. You then train your costliest mistake until it fades, and move to the next one.'),
     msg && h('div', { class: 'err' }, msg),
     h('form', { onsubmit: async e => { e.preventDefault(); const u = inp.value.trim(); if (!/^[\w-]{2,40}$/.test(u)) return toast('Enter your Chess.com username: letters, numbers, - or _.'); navigator.storage?.persist?.().catch?.(() => {}); await openUser(u); go('home'); sync(); } },
@@ -125,8 +133,7 @@ function patternList(rows) {
 }
 function home() {
   S.view = 'home'; const games = scoped(), a = analysed(games), f = S.focus.focus;
-  const gear = h('button', { class: 'ic gear', 'aria-label': 'Settings', onclick: () => go('settings') }); gear.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h3m5 0h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="15.5" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="9.5" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
-  const top = [h('div', { class: 'head' }, statusLine(), gear), S.error && h('div', { class: 'err' }, S.error), newsBox()];
+  const top = [h('div', { class: 'head' }, statusLine()), S.error && h('div', { class: 'err' }, S.error), newsBox()];
   if (!f) {
     const rows = ranking(games), need = RULES.minGames - a.length;
     return show(top, h('h1', {}, a.length ? 'Finding your pattern' : 'No games checked yet'),
@@ -154,6 +161,7 @@ function insights(s) {
   return out.length ? [h('h2', {}, 'How it happens'), out.map(t => h('p', {}, t))] : null;
 }
 function patternView(p) {
+  ctx.redraw = null;
   S.view = 'pattern'; drawNav();
   const games = analysed(scoped()).slice(-RULES.window), P = PATTERNS[p], ev = games.flatMap(g => g.analysis.events.filter(e => e.pattern === p).map(e => ({ g, e }))).reverse();
   show(h('button', { class: 'link', onclick: () => go('home') }, 'Back'), h('div', { class: 'narrow' }, h('h1', {}, P.title), h('p', { class: 'habit' }, P.habit),
@@ -169,6 +177,7 @@ function gamesView() {
     gs.length && !S.job ? h('p', { style: 'margin-top:18px' }, h('button', { onclick: async () => { S.set.target += 30; await S.store.set('settings', S.set); go('home'); await sync(); } }, 'Check 30 older games')) : null));
 }
 function gameView(g, i = 0) {
+  ctx.redraw = null;
   const ev = g.analysis.events, back = h('button', { class: 'link', onclick: g.back || gamesView }, g.back ? 'Back' : 'All games');
   if (!ev.length) return show(back, h('h1', {}, `Against ${g.opponent}`), talk('Well played', 'I found no costly moves in this game.', { tone: 'good' }));
   const text = h('div', { class: 'under' }), top = h('div', { class: 'top' }), b = board(ev[i].fen, { color: g.color }); let k = i;
@@ -198,6 +207,7 @@ async function startSession(pattern) {
   const res = []; engine(); const step = i => i < qs.length ? question(qs[i], i, qs.length, res, pattern, () => step(i + 1)) : done(pattern, res); step(0);
 }
 function done(pattern, res) {
+  ctx.redraw = null;
   const ok = res.filter(Boolean).length;
   if (ok >= Math.ceil(res.length * .8)) cheer();
   show(h('div', { class: 'narrow' }, h('div', { class: 'score', 'aria-hidden': 'true' }, res.map((x, i) => h('i', { class: x ? 'y' : 'n', style: `--i:${i}` }, x ? '✓' : '✕'))), h('h1', {}, `${ok} of ${res.length} right`), h('p', { class: 'habit' }, PATTERNS[pattern].habit), h('p', {}, ok < res.length ? 'The ones you missed come back tomorrow.' : 'The next set will be a little harder.'), h('div', { class: 'row' }, h('button', { class: 'main', onclick: () => startSession(pattern) }, 'Ten more'), h('button', { onclick: () => go('home') }, 'Back to focus'))));
@@ -297,7 +307,7 @@ function settings() {
   const look = (key, cls, list) => { const now = () => S.set[key] || list[0][0], box = h('div', { class: cls, role: 'radiogroup' }), all = list.map(([id, ...x]) => h('button', { role: 'radio', 'aria-checked': String(now() === id), onclick: e => { S.set[key] = id; S.store.set('settings', S.set); applyLook(S.set); all.forEach(b => b.setAttribute('aria-checked', String(b === e.currentTarget))); } }, x)); box.append(...all); return box; };
   const auto = h('span', { class: 'face autoface', 'aria-hidden': 'true' }); auto.innerHTML = '<svg viewBox="0 0 96 96" width="56" height="56"><rect width="96" height="96" rx="22" fill="var(--green-wash)"/><path d="M24 34h48M24 34l11-11M24 34l11 11M72 62H24M72 62L61 51M72 62L61 73" fill="none" stroke="var(--green)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const foes = [['auto', auto, h('span', { class: 'who' }, h('strong', {}, 'Matched to you'), h('span', {}, 'Follows the people you meet'))], ...BOTS.map(b => [b.id, portrait(b.id, 56), h('span', { class: 'who' }, h('strong', {}, b.name), h('span', {}, b.about))])];
-  show(h('div', { class: 'narrow' }, h('h1', {}, 'Settings'),
+  panel.replaceChildren(h('div', { class: 'phead' }, h('h1', {}, 'Settings'), h('button', { class: 'main', onclick: () => panel.close() }, 'Done')), h('div', { class: 'pbody' },
     h('section', { class: 'set' }, h('h2', {}, 'Your opponent'), h('p', { class: 'small quiet' }, 'For opening practice, and when you play on from it. Too easy? Go down the list. Too hard? Go up.'), pick('partner', foes, 'foes', v => v === 'auto' ? 'Matched to your games.' : `${BOTS.find(b => b.id === v).name} it is.`)),
     h('section', { class: 'set' }, h('h2', {}, 'Theme'), look('theme', 'looks', THEMES.map(t => [t.id, swatch(t), h('span', {}, t.name)])), h('h2', { style: 'margin-top:1.6rem' }, 'Pieces'), look('pieces', 'sets', PIECES.map(([id, n]) => [id, h('span', { class: 'pair', 'data-set': id, 'aria-hidden': 'true' }, h('i', {}, h('b', { class: 'tk n lite' })), h('i', {}, h('b', { class: 'tk q dark' }))), h('span', {}, n)]))),
     h('section', { class: 'set' }, h('h2', {}, 'Animations'), (() => { const box = h('div', { class: 'seg', role: 'radiogroup' }), draw = () => box.replaceChildren(...[['on', 'On'], ['off', 'Off']].map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String((moving() ? 'on' : 'off') === v), onclick: () => { S.set.motion = v; S.store.set('settings', S.set); setMotion(v); draw(); toast(v === 'on' ? 'Animations on.' : 'Animations off.'); } }, t))); draw(); return box; })(), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Off also stops the pieces from sliding. Replays still play move by move.')),
