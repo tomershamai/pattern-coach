@@ -1,5 +1,5 @@
 // Keeps a copy of the app on the device so it opens without a connection.
-const CACHE = 'pattern-coach-4';
+const CACHE = 'pattern-coach-5';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/chessground.base.css', 'css/chessground.cburnett.css', 'css/familjen.woff2',
   'js/app.js', 'js/core.js', 'js/ideas.js', 'js/ui.js', 'js/bot.js', 'js/play.js', 'js/openings.js', 'js/openings-view.js', 'js/engine.js', 'js/analyse.js', 'js/focus.js', 'js/importer.js', 'js/puzzles.js', 'js/store.js',
   'vendor/chess.js', 'vendor/chessground.js', 'engine/stockfish-19-lite-single.js', 'engine/stockfish-19-lite-single.wasm', 'data/puzzles.json', 'data/book.json', 'icons/icon-192.png'];

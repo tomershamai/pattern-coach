@@ -1,17 +1,11 @@
 @font-face { font-family: Familjen; src: url(familjen.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
 :root {
-  color-scheme: light dark;
-  --ground: #f4f6f0; --sheet: #ffffff; --ink: #1b2a21; --soft: #57675d; --rule: #d5dccf;
-  --green: #2f6b46; --on-green: #ffffff; --green-wash: #e0ecdf;
-  --red: #b92b25; --red-wash: #f9e3df; --clock: #8a5a00;
-  --sq-light: #eceed8; --sq-dark: #7d9c80;
-}
-@media (prefers-color-scheme: dark) { :root {
+  color-scheme: dark;
   --ground: #16211b; --sheet: #1f2d25; --ink: #edf2e9; --soft: #a5b5a9; --rule: #34463b;
   --green: #8ccb9c; --on-green: #10201a; --green-wash: #274233;
   --red: #ff9185; --red-wash: #4a2623; --clock: #eab755;
   --sq-light: #d3d8bf; --sq-dark: #64856a;
-} }
+}
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 17px/1.5 Familjen, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
 main { max-width: 34rem; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom)); outline: 0; }
@@ -109,7 +103,7 @@ html { overflow-x: clip; }
 .opts { display: flex; flex-wrap: wrap; gap: 14px 24px; margin: 6px 0 20px; } .lab { display: block; font-weight: 600; margin-bottom: 4px; }
 ul.list button.bot, ul.list button.op { grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; } .who { display: grid; } .item .who strong { color: var(--ink); font-size: 1.05rem; } .face svg { display: block; }
 .item .tag { background: var(--green-wash); color: var(--green); font-weight: 600; font-size: .85rem; padding: 2px 8px; border-radius: 5px; }
-.side { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--soft); } .side.w { background: #fff; } .side.b { background: #1b2a21; }
+.side { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--soft); } .side.w { background: #fff; } .side.b { background: #0b120e; }
 .pips { display: flex; gap: 4px; justify-content: flex-end; margin-top: 5px; } .pips i { width: 11px; height: 11px; border-radius: 3px; border: 1.5px solid var(--soft); } .pips i.on { background: var(--green); border-color: var(--green); }
 .opp { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin: 0 0 8px; } .ask.ok { color: var(--green); } .ask.no { color: var(--red); }
 button.warn { width: 100%; border-color: var(--clock); color: var(--clock); margin-bottom: 12px; }
