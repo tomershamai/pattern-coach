@@ -1,0 +1,102 @@
+// Decides which pattern to work on, and when it is time to move to the next one.
+import { PATTERNS } from './core.js';
+
+export const RULES = {
+  window: 30,        // recent games used to rank patterns
+  minGames: 10,      // games needed before picking a focus
+  minCount: 3,       // times a pattern must appear before it can be the focus
+  checkGames: 20,    // new games needed before a focus can be cleared
+  dropTo: 0.6,       // must fall to 60% of its old rate or lower
+  chance: 0.1,       // and be unlikely (<10%) to be luck
+  relapse: 0.8,      // comes back if it returns to 80% of its old rate
+};
+
+const byTime = (a, b) => a.endTime - b.endTime;
+export const analysed = games => games.filter(g => g.analysis).sort(byTime);
+
+export function ratesFor(games, pattern) {
+  let count = 0, cost = 0, inGames = 0;
+  for (const g of games) {
+    const e = g.analysis.events.filter(x => x.pattern === pattern);
+    count += e.length; if (e.length) inGames++;
+    cost += e.reduce((s, x) => s + x.loss, 0);
+  }
+  const n = games.length || 1;
+  return { pattern, count, inGames, games: games.length, perGame: count / n, costPerGame: cost / n };
+}
+
+export function ranking(games, rules = RULES) {
+  const recent = analysed(games).slice(-rules.window);
+  return Object.keys(PATTERNS).map(p => ratesFor(recent, p)).filter(r => r.count)
+    .sort((a, b) => b.costPerGame - a.costPerGame);
+}
+
+// Chance of seeing k2 or fewer in n2 games if nothing had changed since k1 in n1 games.
+export function luck(k1, n1, k2, n2) {
+  const n = k1 + k2, p = n2 / (n1 + n2);
+  let term = Math.pow(1 - p, n), sum = 0;
+  for (let k = 0; k <= k2; k++) { sum += term; term *= (n - k) / (k + 1) * p / (1 - p); }
+  return Math.min(1, sum);
+}
+
+export function progress(focus, games, rules = RULES) {
+  const since = analysed(games).filter(g => g.endTime > focus.since);
+  const now = ratesFor(since, focus.pattern), was = focus.baseline;
+  const ratio = was.perGame ? now.perGame / was.perGame : 1;
+  const chance = since.length ? luck(was.count, was.games, now.count, since.length) : 1;
+  const enough = since.length >= rules.checkGames;
+  return { games: since.length, need: rules.checkGames, now, was, ratio, chance, enough,
+    cleared: enough && ratio <= rules.dropTo && chance < rules.chance };
+}
+
+const startFocus = (pattern, games, rules) => {
+  const a = analysed(games);
+  return { pattern, since: a.at(-1)?.endTime || 0, baseline: ratesFor(a.slice(-rules.window), pattern) };
+};
+
+// state: { focus, cleared: [{pattern, at, baseline}] }. Returns the new state and what changed.
+export function advance(state, games, rules = RULES) {
+  let { focus = null, cleared = [] } = state || {};
+  const news = [], a = analysed(games);
+
+  // An old pattern that has crept back can be chosen again.
+  for (const c of [...cleared]) {
+    const after = a.filter(g => g.endTime > c.at).slice(-rules.checkGames);
+    const r = ratesFor(after, c.pattern);
+    if (after.length >= rules.checkGames && r.count >= rules.minCount && r.perGame >= rules.relapse * c.baseline.perGame) {
+      cleared = cleared.filter(x => x !== c); news.push({ type: 'returned', pattern: c.pattern });
+    }
+  }
+  if (focus && progress(focus, games, rules).cleared) {
+    cleared = [...cleared, { pattern: focus.pattern, at: a.at(-1).endTime, baseline: focus.baseline }];
+    news.push({ type: 'cleared', pattern: focus.pattern }); focus = null;
+  }
+  if (!focus && a.length >= rules.minGames) {
+    const next = queue(games, { cleared }, rules)[0];
+    if (next) { focus = startFocus(next.pattern, games, rules); news.push({ type: 'focus', pattern: next.pattern }); }
+  }
+  return { state: { focus, cleared }, news };
+}
+
+export function chooseFocus(state, pattern, games, rules = RULES) {
+  return { cleared: (state.cleared || []).filter(c => c.pattern !== pattern), focus: startFocus(pattern, games, rules) };
+}
+
+export function queue(games, state, rules = RULES) {
+  const skip = new Set([...(state.cleared || []).map(c => c.pattern), state.focus?.pattern]);
+  return ranking(games, rules).filter(r => !PATTERNS[r.pattern].noFocus && !skip.has(r.pattern) && r.count >= rules.minCount);
+}
+
+// Do fast moves go wrong more often than considered ones?
+export function speedInsight(games, rules = RULES) {
+  let fast = 0, slow = 0, badFast = 0, badSlow = 0, threw = 0, low = 0, ev = 0;
+  for (const g of analysed(games).slice(-rules.window)) {
+    fast += g.analysis.stats.fast; slow += g.analysis.stats.timed - g.analysis.stats.fast;
+    for (const e of g.analysis.events) {
+      ev++; if (e.low) low++; if (e.threwWin) threw++;
+      if (e.ply >= 10 && e.spent !== null && !e.low) e.fast ? badFast++ : badSlow++;
+    }
+  }
+  return { fast, slow, badFast, badSlow, threw, low, events: ev,
+    fastRate: fast ? badFast / fast : null, slowRate: slow ? badSlow / slow : null };
+}

@@ -1,0 +1,58 @@
+// Talks to Stockfish. `port` needs post(line) and an onLine callback, so the
+// same code runs in the browser (Web Worker) and in Node (tests).
+import { Chess } from '../vendor/chess.js';
+
+export class Engine {
+  constructor(port) {
+    this.port = port; this.queue = []; this.current = null;
+    port.onLine = l => this.#line(l);
+    port.onFail = e => this.#fail(e);
+    this.ready = new Promise((ok, no) => { this._ok = ok; this._no = no; });
+    this.ready.catch(() => {});
+    port.post('uci');
+  }
+  #line(l) {
+    if (l.startsWith('uciok')) { this.port.post('setoption name Hash value 16'); this.port.post('isready'); return; }
+    if (l.startsWith('readyok')) { this._ok(); this.up = true; this.#next(); return; }
+    const job = this.current; if (!job) return;
+    if (l.startsWith('info') && l.includes(' pv ')) {
+      if (/ (lower|upper)bound /.test(l)) return;
+      const s = l.match(/score (cp|mate) (-?\d+)/), pv = l.split(' pv ')[1].trim().split(/\s+/);
+      if (s) job.res = { score: { [s[1]]: Number(s[2]) }, pv: pv.slice(0, 10) };
+    } else if (l.startsWith('bestmove')) {
+      const mv = l.split(/\s+/)[1];
+      const res = job.res || { score: { cp: 0 }, pv: mv && mv !== '(none)' ? [mv] : [] };
+      this.current = null; job.ok(res); this.#next();
+    }
+  }
+  #fail(e) {
+    this.dead = e || new Error('The chess engine stopped'); this._no(this.dead);
+    for (const j of [this.current, ...this.queue]) j && j.no(this.dead);
+    this.current = null; this.queue = [];
+  }
+  #next() {
+    if (!this.up || this.current || !this.queue.length) return;
+    const j = this.current = this.queue.shift();
+    this.port.post('position fen ' + j.fen); this.port.post('go nodes ' + j.nodes);
+  }
+  // Finished positions are scored by the rules, everything else by Stockfish.
+  eval(fen, nodes = 40000, urgent = false) {
+    const ch = new Chess(fen);
+    if (ch.isCheckmate()) return Promise.resolve({ score: { mate: -0.5 }, pv: [], over: true });
+    if (ch.isStalemate() || ch.isInsufficientMaterial()) return Promise.resolve({ score: { cp: 0 }, pv: [], over: true });
+    if (this.dead) return Promise.reject(this.dead);
+    return new Promise((ok, no) => {
+      const job = { fen, nodes, ok, no };
+      urgent ? this.queue.unshift(job) : this.queue.push(job);
+      this.#next();
+    });
+  }
+}
+
+export function browserEngine() {
+  const w = new Worker(new URL('../engine/stockfish-19-lite-single.js', import.meta.url));
+  const port = { post: l => w.postMessage(l) };
+  w.onmessage = e => String(e.data).split('\n').forEach(l => port.onLine(l));
+  w.onerror = e => port.onFail(new Error(e.message || 'The chess engine could not start'));
+  return new Engine(port);
+}

@@ -1,0 +1,15 @@
+Pattern Coach is free software under the GNU General Public License v3 or later (see LICENSE),
+because it includes Stockfish and chessground.
+
+Stockfish 19 (stockfish.js build by Nathan Rugg): GPL-3.0. https://github.com/nmrugg/stockfish.js
+chessground 9 (lichess.org): GPL-3.0-or-later. https://github.com/lichess-org/chessground
+chess.js 1.4 (Jeff Hlywa): BSD-2-Clause. https://github.com/jhlywa/chess.js
+Piece drawings "cburnett" by Colin M.L. Burnett, as distributed with chessground.
+Familjen Grotesk typeface: SIL Open Font License 1.1.
+Puzzle positions: derived from the Lichess open database, CC0. https://database.lichess.org
+Copyright (c) 2025, Jeff Hlywa (jhlywa@gmail.com)
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
