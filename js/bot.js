@@ -4,12 +4,12 @@ import { Chess } from '../vendor/chess.js';
 import { winPct, play, VAL } from './core.js';
 
 export const BOTS = [
-  { id: 'pip', name: 'Pip', about: 'Just learned the rules', temp: 12, slip: .38, rate: 19 },
-  { id: 'dana', name: 'Dana', about: 'Leaves pieces hanging', temp: 8, slip: .24, rate: 11 },
-  { id: 'omri', name: 'Omri', about: 'Solid, with a few blunders', temp: 6, slip: .14, rate: 9 },
-  { id: 'noa', name: 'Noa', about: 'Punishes loose pieces', temp: 4, slip: .06, rate: 7.7 },
-  { id: 'viktor', name: 'Viktor', about: 'Rarely blunders', temp: 2, slip: .015, rate: 3.5 },
-  { id: 'stone', name: 'Stone', about: 'No mercy', temp: 0, slip: 0 },
+  { id: 'pip', name: 'Crumb', about: 'Just hatched. Every move is an adventure', temp: 12, slip: .38, rate: 19 },
+  { id: 'dana', name: 'Waffles', about: 'Fetches pieces, then forgets them', temp: 8, slip: .24, rate: 11 },
+  { id: 'omri', name: 'Moss', about: 'Slow and solid, with the odd nap', temp: 6, slip: .14, rate: 9 },
+  { id: 'noa', name: 'Swipe', about: 'Steals whatever you leave loose', temp: 4, slip: .06, rate: 7.7 },
+  { id: 'viktor', name: 'Madame Quill', about: 'Rarely blunders. Notices when you do', temp: 2, slip: .015, rate: 3.5 },
+  { id: 'stone', name: 'Gravel', about: 'A mountain with time to think. No mercy', temp: 0, slip: 0 },
 ];
 export const epd = fen => fen.split(' ').slice(0, 4).join(' ');
 // Winning chances, plus a little for raw material so a won game still gets finished.

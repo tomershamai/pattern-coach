@@ -3,7 +3,9 @@ import { PATTERNS, NAME, explain, play, sanLine, resort, RULES_VERSION, uciOf, w
 import { lessonLine, lessonThreat } from './ideas.js';
 import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts } from './ui.js';
 import { recall, remember, report } from './remember.js';
-import { playHome, playFrom, leavePlay } from './play.js';
+import { playHome, playFrom, leavePlay, closest } from './play.js';
+import { BOTS } from './bot.js';
+import { portrait } from './faces.js';
 import { openingsHome } from './openings-view.js';
 import { browserEngine } from './engine.js';
 import { analyseGame } from './analyse.js';
@@ -14,7 +16,7 @@ import { loadLibrary, buildSession, grade, fetchLichess, trainable } from './puz
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav');
 const S = { store: null, user: '', games: [], items: [], library: [], focus: {}, set: {}, news: [], job: null, error: '', view: 'home' };
-const DEFAULTS = { classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700 };
+const DEFAULTS = { classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700, partner: 'auto', strict: 'normal' };
 
 // ---------- small helpers ----------
 
@@ -66,7 +68,7 @@ const VIEWS = { home: ['Focus', home], train: ['Train', trainHome], openings: ['
 // What the other screens need from here.
 const ctx = { S, engine, go: (...a) => go(...a), setView: v => { S.view = v; drawNav(); }, scoped, analysed, review: (...a) => gameView(...a), playFrom: o => { leavePlay(); S.view = 'play'; drawNav(); playFrom(ctx, o); } };
 function go(view, ...args) { leavePlay(); S.view = view; drawNav(); (VIEWS[view]?.[1] || settings)(...args); scrollTo(0, 0); main.focus({ preventScroll: true }); }
-function drawNav() { nav.hidden = false; nav.replaceChildren(...Object.entries(VIEWS).map(([k, [t]]) => h('button', { 'aria-current': S.view === k ? 'page' : null, onclick: () => go(k) }, t))); }
+function drawNav() { nav.hidden = false; nav.replaceChildren(...Object.entries(VIEWS).map(([k, [t]]) => h('button', { 'aria-current': S.view === k ? 'page' : null, onclick: () => go(k) }, t)), h('button', { class: 'wideonly', 'aria-current': S.view === 'settings' ? 'page' : null, onclick: () => go('settings') }, 'Settings')); }
 function refresh() { if (S.view === 'home' && S.store) home(); else if (S.view === 'settings' && S.store && !S.job) settings(); else paintBar(); }
 function paintBar() { const b = $('#jobbar'); if (b && S.job?.kind === 'analyse') b.style.width = (100 * (S.job.done + (S.job.part || 0)) / S.job.total) + '%'; }
 
@@ -278,7 +280,13 @@ function settings() {
   const pgn = file('.pgn,text/plain', async t => { const { games, skipped } = parsePgnFile(t, S.user), known = new Set(S.games.map(g => g.id)), add = games.filter(g => !known.has(g.id)); if (!games.length) throw new Error(`No games by ${S.user} in that file.`); await S.store.putMany('games', add); S.games.push(...add); toast(`${plural(add.length, 'new game')} added${skipped ? `, ${skipped} skipped` : ''}.`); go('home'); analysePending(); });
   const bak = file('.json,application/json', async t => { const j = JSON.parse(t); if (S.job) throw new Error('Wait until your games are checked, then restore.'); if (j.app === 'pattern-coach' && j.user) await openUser(j.user); await S.store.restore(j); await openUser(S.user); toast('Backup restored.'); go('home'); });
   const names = { rapid: 'Rapid', blitz: 'Blitz', bullet: 'Bullet', daily: 'Daily' };
+  const near = closest(analysed(scoped()).slice(-30)), keep = (k, v, t) => { S.set[k] = v; S.store.set('settings', S.set); toast(t); };
+  const pick = (key, list, cls, said) => { const box = h('div', { class: cls, role: 'radiogroup' }), draw = () => box.replaceChildren(...list.map(([v, ...x]) => h('button', { role: 'radio', 'aria-checked': String(S.set[key] === v), onclick: () => { keep(key, v, said(v)); draw(); } }, x))); draw(); return box; };
+  const auto = h('span', { class: 'face autoface', 'aria-hidden': 'true' }); auto.innerHTML = '<svg viewBox="0 0 96 96" width="56" height="56"><rect width="96" height="96" rx="22" fill="var(--green-wash)"/><path d="M24 34h48M24 34l11-11M24 34l11 11M72 62H24M72 62L61 51M72 62L61 73" fill="none" stroke="var(--green)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const foes = [['auto', auto, h('span', { class: 'who' }, h('strong', {}, 'Matched to you'), h('span', {}, 'Follows the people you meet'))], ...BOTS.map(b => [b.id, portrait(b.id, 56), h('span', { class: 'who' }, h('strong', {}, b.name), h('span', {}, b.about))])];
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Settings'),
+    h('section', { class: 'set' }, h('h2', {}, 'Your opponent'), h('p', { class: 'small quiet' }, 'For opening practice, and when you play on from it. Too easy? Go down the list. Too hard? Go up.'), pick('partner', foes, 'foes', v => v === 'auto' ? 'Matched to your games.' : `${BOTS.find(b => b.id === v).name} it is.`)),
+    h('section', { class: 'set' }, h('h2', {}, 'The coach steps in'), pick('strict', [['calm', 'Big mistakes'], ['normal', 'Normal'], ['strict', 'Small slips too']], 'seg', () => 'Saved.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'For bot games and opening practice. In bot games you can switch him off in the Play tab.')),
     h('section', { class: 'set' }, h('h2', {}, 'Player'), h('p', {}, S.user), h('button', { disabled: !!S.job, onclick: async () => { await remember(null); S.store = null; welcome(); } }, 'Switch player'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, "Each player's progress is kept separately on this device.")),
     h('section', { class: 'set' }, h('h2', {}, 'Which games to use'), Object.entries(names).map(([k, t]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.set.classes.includes(k), disabled: !!S.job, onchange: async e => { const c = new Set(S.set.classes); e.target.checked ? c.add(k) : c.delete(k); if (!c.size) { e.target.checked = true; return toast('Keep at least one type.'); } S.set.classes = [...c]; await S.store.set('settings', S.set); toast('Saved. Get new games from the Focus tab.'); } }), t)), h('p', { class: 'small quiet' }, 'Bullet is off to start with: many mistakes there are only about speed.')),
     h('section', { class: 'set' }, h('h2', {}, 'Add games from a file'), h('p', { class: 'small quiet' }, "Use this if Chess.com can't be reached. Download your games there as a PGN file, then choose it here."), pgn, h('button', { disabled: !!S.job, onclick: () => pgn.click() }, 'Choose PGN file')),

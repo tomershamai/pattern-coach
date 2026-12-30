@@ -5,7 +5,6 @@ import { play, uciOf, winPct, classify } from './core.js';
 import { lesson } from './ideas.js';
 
 const $ = s => document.querySelector(s), main = $('#main');
-export const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -29,6 +28,15 @@ const face = tone => { const w = h('span', { class: 'coach', 'aria-hidden': 'tru
 export const talk = (head, body, { tone = '', small, extra } = {}) => h('div', { class: 'talk ' + tone }, face(tone), h('div', { class: 'bubble', 'aria-live': 'polite' }, head && h('p', { class: 'ask' }, head), body && h('p', {}, body), small && h('p', { class: 'small quiet' }, small), extra));
 export const acts = (...b) => h('div', { class: 'acts' }, b);
 
+// A knight's arrow turns the corner like the knight does: two squares, then one.
+const INKS = { green: '#0f9d3a', red: '#f0402c', blue: '#1f5fd0' };
+const BRUSHES = Object.fromEntries(Object.entries(INKS).map(([k, color]) => [k, { key: k, color, opacity: 1, lineWidth: 10 }]));
+function arrow([u, brush], color) {
+  const orig = u.slice(0, 2), dest = u.slice(2, 4), s = color === 'w' ? 1 : -1, dx = (dest.charCodeAt(0) - orig.charCodeAt(0)) * s, dy = (orig[1] - dest[1]) * s;
+  if (Math.abs(dx * dy) !== 2) return { orig, dest, brush };
+  const wide = Math.abs(dx) === 2, X = 50 + dx * 100, Y = 50 + dy * 100, cx = wide ? X : 50, cy = wide ? 50 : Y, ux = wide ? 0 : Math.sign(dx), uy = wide ? Math.sign(dy) : 0, bx = X - ux * 46, by = Y - uy * 46, c = INKS[brush];
+  return { orig, customSvg: { html: `<g class="hop"><path d="M50 50L${cx} ${cy}L${bx} ${by}" fill="none" stroke="${c}" stroke-width="15.600" stroke-linejoin="round" stroke-linecap="round"/><path d="M${X - ux * 6} ${Y - uy * 6}L${bx - uy * 29 - ux * 2} ${by + ux * 29 - uy * 2}L${bx + uy * 29 - ux * 2} ${by - ux * 29 - uy * 2}z" fill="${c}"/></g>` } };
+}
 export function board(fen, { color = 'w', onMove, onTap, last, arrows = [], hit = [], label, live = false } = {}) {
   const box = h('div', { class: 'board' + (onMove || onTap ? ' play' : ''), role: 'img', 'aria-label': label || 'Chess position' }), inner = h('div'); box.append(inner);
   const api = { el: box };
@@ -40,7 +48,7 @@ export function board(fen, { color = 'w', onMove, onTap, last, arrows = [], hit 
       animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 220 }, highlight: { lastMove: true, check: true, custom: new Map((o.hit || []).map(s => [s, 'hit'])) },
       movable: { free: false, color: o.onMove ? turn : undefined, dests, showDests: true, events: { after: (a, b) => { const m = ch.moves({ verbose: true }).find(x => x.from === a && x.to === b && (!x.promotion || x.promotion === 'q')); o.onMove(uciOf(m)); } } },
       premovable: { enabled: false }, draggable: { enabled: !!o.onMove, showGhost: true }, selectable: { enabled: true }, events: { select: s => o.onTap?.(s) },
-      drawable: { enabled: false, visible: true, autoShapes: (o.arrows || []).filter(a => a[0]).map(([u, brush]) => ({ orig: u.slice(0, 2), dest: u.slice(2, 4), brush })) } };
+      drawable: { enabled: false, visible: true, brushes: BRUSHES, autoShapes: (o.arrows || []).filter(a => a[0]).map(a => arrow(a, color)) } };
   };
   requestAnimationFrame(() => { if (!box.isConnected) return; api.cg = Chessground(inner, conf(fen, { onMove, onTap, last, arrows, hit })); if (api.next) { api.cg.set(api.next); } });
   const fixed = live;                           // boards made live stay live; others wake only while a move is wanted
@@ -107,7 +115,7 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
   };
   const paint = () => {
     const at = k === t.key && t.show;
-    b.set(t.fens[k], { last: k ? sq2(t.mv[k - 1]) : undefined, hit: at ? t.show.hit : [], arrows: at ? (t.show.arrows || []).map(a => [a, t.kind === 'bad' ? 'red' : 'green']) : [] });
+    b.set(t.fens[k], { last: k ? sq2(t.mv[k - 1]) : undefined, hit: at ? t.show.hit : [], arrows: at ? (t.show.arrows || []).map(a => [a, t.kind === 'bad' ? 'red' : 'green']) : !k && t.mv.length ? [[t.mv[0], t.kind === 'bad' ? 'red' : 'green']] : [] });
     box.replaceChildren(told(), note || '',
       spec.tabs.length > 1 ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which move to look at' }, spec.tabs.map(x => h('button', { class: x.kind, 'aria-pressed': String(x === t), onclick: () => { intro = null; run(x); } }, x.kind === 'bad' ? '✕ ' : '✓ ', x.label))) : '',
       acts(iconBtn('Back', 'back', () => { stop(); k--; paint(); }, k === 0), iconBtn('Forward', 'fwd', () => { stop(); k++; paint(); }, k === t.mv.length),
@@ -129,7 +137,8 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
     } });
     quest && hidden ? wait(quest, 'Play it on the board.') : wait('Go on, try another move', 'Play anything. I will show you where it leads.'); want();
   };
-  const run = x => { stop(); t = x; k = calmMotion() ? t.key : 0; paint(); const go = () => { if (k >= t.key || !box.isConnected) return; k++; paint(); timer = setTimeout(go, 1000); }; if (k < t.key) timer = setTimeout(go, 700); };
+  // Always from the first position, also when the device has animations switched off: pieces then jump instead of glide.
+  const run = x => { stop(); t = x; k = 0; paint(); const go = () => { if (k >= t.key || !box.isConnected) return; k++; paint(); timer = setTimeout(go, 1000); }; if (k < t.key) timer = setTimeout(go, 1600); };
   if (auto) run(t);                               // straight away, so nothing flickers between moves
   else { paint(); b.set(t.fens[0], { arrows: spec.tabs.map(x => [x.mv[0], x.kind === 'bad' ? 'red' : 'green']) }); box.querySelector('.talk').replaceWith(talk(t.cap, t.say, { tone: t.kind })); }
   return box;

@@ -12,7 +12,10 @@ export const key = fen => fen.split(' ').slice(0, 4).join(' ');
 export const toLichess = r => Math.round(r < 800 ? 1150 - (800 - r) * .75 : r < 1200 ? 1150 + (r - 800) * .7625 : 1455 + (r - 1200) * .77);
 const NETS = [1100, 1300, 1500, 1700, 1900];
 // Below the weakest network, people's choices are more scattered. 1.25 fitted best on 958 moves by real opponents rated 340 to 430.
-export function level(games) {
+// Chosen characters: network and how scattered its choices are. Strength was checked by letting each play itself (costly moves per 100).
+export const CAST = { pip: [1100, 2.2], dana: [1100, 1.25], omri: [1300, .6], noa: [1500, .6], viktor: [1700, .3], stone: [1900, .2] };
+export function level(games, pick) {
+  if (CAST[pick]) return { rating: null, pick, net: CAST[pick][0], temp: CAST[pick][1] };
   const r = [...games].sort((a, b) => b.endTime - a.endTime).slice(0, 20).map(g => +g.oppRating).filter(x => x > 0);
   if (!r.length) return { rating: null, net: 1100, temp: 1 };
   const rating = Math.round(r.reduce((a, b) => a + b, 0) / r.length), l = toLichess(rating);

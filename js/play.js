@@ -2,14 +2,18 @@
 import { Chess } from '../vendor/chess.js';
 import { play, uciOf, winPct, classify, threatened, NAME } from './core.js';
 import { BOTS, botMove, epd } from './bot.js';
+import { portrait } from './faces.js';
 import { h, plural, show, showFit, board, sq2, demo, fromEvent, after, talk, acts } from './ui.js';
 
 let run = 0, B = null;                      // `run` changes whenever the screen is left, so late answers are dropped
 export const leavePlay = () => { run++; };
 export async function loadBook() { return B ||= await (await fetch(new URL('../data/book.json', import.meta.url))).json(); }
-const STOP = 12;                            // winning chances lost before the coach speaks up
 
-const face = b => { const i = BOTS.indexOf(b), el = h('span', { class: 'face', 'aria-hidden': 'true' }); el.innerHTML = `<svg viewBox="0 0 44 44" width="44" height="44"><rect width="44" height="44" rx="6" fill="var(--sq-dark)"/>${Array.from({ length: 6 }, (_, k) => `<rect x="${6 + k * 5.6}" y="${34 - (k + 1) * 4}" width="4" height="${(k + 1) * 4}" fill="${k <= i ? '#fff' : 'rgba(255,255,255,.28)'}"/>`).join('')}</svg>`; return el; };
+const face = (b, size = 56) => portrait(b.id, size);
+// How much a move may cost before the coach steps in, by the setting "The coach steps in".
+export const LIMIT = { calm: 20, normal: 12, strict: 7 };
+// The opponent chosen in Settings, or the one closest to your own games.
+export const partner = ctx => BOTS.find(b => b.id === ctx.S.set.partner) || closest(ctx.analysed(ctx.scoped()).slice(-30)) || BOTS[1];
 export function closest(games) {
   let n = 0, m = 0; for (const g of games) { n += g.analysis.events.length; m += g.analysis.stats.moves; }
   if (m < 200) return null; const r = 100 * n / m; return BOTS.filter(b => b.rate).sort((a, b) => Math.abs(a.rate - r) - Math.abs(b.rate - r))[0];
@@ -23,7 +27,7 @@ export async function playHome(ctx) {
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Play'),
     saved?.moves?.length ? h('button', { class: 'main wide', style: 'margin-bottom:18px', onclick: () => playFrom(ctx, saved) }, `Continue against ${BOTS.find(b => b.id === saved.bot)?.name}`) : null,
     h('div', { class: 'opts' }, h('div', {}, h('span', { class: 'lab' }, 'Coach'), seg('coach', [[true, 'On'], [false, 'Off']])), h('div', {}, h('span', { class: 'lab' }, 'You play'), seg('color', [['w', 'White'], ['b', 'Black'], ['r', 'Either']]))),
-    h('ul', { class: 'list' }, BOTS.map(b => h('li', {}, h('button', { class: 'item bot', onclick: () => playFrom(ctx, { bot: b.id, coach: opt.coach, color: opt.color === 'r' ? 'wb'[Math.floor(Math.random() * 2)] : opt.color, moves: [], events: [] }) }, face(b), h('span', { class: 'who' }, h('strong', {}, b.name), h('span', {}, b.about)), near === b ? h('span', { class: 'tag' }, 'Closest to you') : h('span')))))));
+    h('ul', { class: 'list' }, BOTS.map(b => h('li', {}, h('button', { class: 'item bot', onclick: () => playFrom(ctx, { bot: b.id, coach: opt.coach, color: opt.color === 'r' ? 'wb'[Math.floor(Math.random() * 2)] : opt.color, moves: [], events: [] }) }, face(b), h('span', { class: 'who' }, h('strong', {}, b.name), h('span', {}, b.about)), S.set.partner === b.id ? h('span', { class: 'tag' }, 'Your pick') : near === b ? h('span', { class: 'tag' }, 'Closest to you') : h('span')))))));
 }
 
 export async function playFrom(ctx, game) {
@@ -33,7 +37,7 @@ export async function playFrom(ctx, game) {
   showFit(h('div', { class: 'split' }, h('div', { class: 'left' }, name, b.el), side));
   let book = null, ref = null; loadBook().then(x => { book = x; title(); }).catch(() => {});
   const openingName = () => { if (!book) return ''; const c = new Chess(); let n = ''; for (const u of P.moves.slice(0, 14)) { play(c, u); n = book.names[epd(c.fen())] || n; } return n; };
-  const title = () => name.replaceChildren(h('strong', {}, bot.name), h('span', { class: 'quiet small' }, openingName()));
+  const title = () => name.replaceChildren(h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name)), h('span', { class: 'quiet small' }, openingName()));
   const save = () => S.store.set('play', { bot: bot.id, color: me, coach: P.coach, moves: P.moves, events: P.events });
   const last = () => P.moves.length ? sq2(P.moves.at(-1)) : undefined;
   const tools = (...x) => side.replaceChildren(...x.flat().filter(Boolean));
@@ -68,7 +72,7 @@ export async function playFrom(ctx, game) {
       try {
         const best = await ref, reply = await eng.eval(next, 80000, true); if (!live()) return;
         const loss = winPct(best.score) - 100 + winPct(reply.score);
-        if (loss >= STOP && best.pv[0] !== u) {
+        if (loss >= (LIMIT[S.set.strict] || 12) && best.pv[0] !== u) {
           const ev = { fen, uci: u, ply: P.moves.length, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: reply.score, pv: reply.pv }, ...classify(fen, u, best, reply) };
           const d = fromEvent(ev), bad = { ...d, tabs: d.tabs.slice(0, 1) }, undo = () => { ev.back = true; save(); yourTurn(); };
           P.events.push(ev);

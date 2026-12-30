@@ -119,7 +119,7 @@ test('bots always play a legal move, also without the engine naming one', async 
   for (const b of BOTS) for (let i = 0; i < 20; i++) { const u = await botMove(fen, b, eng); assert.ok(new Chess(fen).moves({ verbose: true }).some(m => m.lan === u), b.name + ' ' + u); }
 });
 
-import { tells, todo, reply, level, toLichess, tree, entries, met, key } from '../js/practice.js';
+import { tells, todo, reply, level, toLichess, CAST, tree, entries, met, key } from '../js/practice.js';
 import { parseNet, guess } from '../js/human.js';
 import fs from 'node:fs';
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', at = s => { const c = new Chess(); s.split(' ').forEach(m => c.move(m)); return c.fen(); };
@@ -148,4 +148,9 @@ test('practice: every opening has a start the course teaches', () => { for (cons
 test('human moves: the networks load, stay legal and see both colours alike', () => {
   for (const r of [1100, 1300, 1500, 1700, 1900]) { const net = parseNet(new Uint8Array(fs.readFileSync(new URL(`../data/human-${r}.bin`, import.meta.url)))), a = guess(net, []); assert.match(a[0].san, /^[ed]4$/); assert.ok(Math.abs(a.reduce((s, m) => s + m.p, 0) - 1) < 1e-6);
     const b = guess(net, ['e2e4', 'e7e5', 'g1f3']); assert.equal(b[0].san, 'Nc6'); assert.equal(b.length, 29); }
+});
+import { portrait } from '../js/faces.js';
+test('every opponent has a practice level and a portrait', () => {
+  for (const b of BOTS) { assert.ok(CAST[b.id], b.id); assert.deepEqual([level([], b.id).net, level([], b.id).pick], [CAST[b.id][0], b.id]); }
+  assert.equal(level([], 'auto').pick, undefined); globalThis.document = { createElement: () => ({ setAttribute() {} }) }; for (const b of BOTS) assert.match(portrait(b.id).innerHTML, /<path/); delete globalThis.document;
 });

@@ -142,3 +142,9 @@ main.fit { height: 100vh; height: 100dvh; display: flex; flex-direction: column;
 .t2 > .talk .bubble { font-size: .84rem; line-height: 1.25; padding: 6px 10px; }
 .sub { font-size: 1rem; margin: 1.1rem 0 .4rem; color: var(--soft); } .edge { display: flex; align-items: center; gap: 8px; color: var(--green) !important; }
 .bars { display: inline-flex; gap: 3px; align-items: flex-end; } .bars i { width: 5px; height: 6px; border-radius: 1px; background: var(--rule); } .bars i:nth-child(2) { height: 10px; } .bars i:nth-child(3) { height: 14px; } .bars i.on { background: var(--green); }
+/* opponents */
+.face { flex: none; display: block; } .vs { display: inline-flex; align-items: center; gap: 8px; min-width: 0; } .vs strong { white-space: nowrap; } .fit .opp { align-items: center; }
+.foes { display: grid; gap: 8px; margin-top: 10px; } .foes button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 8px 12px 8px 8px; } .foes .who span { font-weight: 400; color: var(--soft); font-size: .92rem; } .foes button[aria-checked=true] { border-color: var(--green); background: var(--green-wash); }
+.seg button[aria-checked=true] { background: var(--green); color: var(--on-green); border-color: var(--green); }
+.cg-wrap .cg-custom-svgs, .cg-wrap .cg-shapes { opacity: .78; } p .link { min-height: 32px; padding: 2px 0; }
+#nav .wideonly { display: none; } @media (min-width: 900px) { #nav .wideonly { display: block; } .head .gear { display: none; } .foes { grid-template-columns: 1fr 1fr; } .foes button:first-child { grid-column: 1 / -1; } }

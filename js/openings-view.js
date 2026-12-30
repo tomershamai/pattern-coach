@@ -4,12 +4,13 @@ import { Chess } from '../vendor/chess.js';
 import { COURSES, EDGE, strength, steps, lineId, mastery, record, alsoRight } from './openings.js';
 import { practise, loadNet } from './practice-view.js';
 import { level } from './practice.js';
+import { BOTS } from './bot.js';
 import { h, plural, show, showFit, board, sq2, talk, acts } from './ui.js';
 
 const pips = (n, of) => h('span', { class: 'pips', role: 'img', 'aria-label': `${n} of ${of} lines known` }, Array.from({ length: of }, (_, i) => h('i', { class: i < n ? 'on' : '' })));
 export async function openingsHome(ctx) {
   const st = (await ctx.S.store.get('openings')) || {}; if (ctx.S.view !== 'openings') return;
-  loadNet(level(ctx.scoped()).net).catch(() => {});            // so Practice also works offline later
+  loadNet(level(ctx.scoped(), ctx.S.set.partner).net).catch(() => {});            // so Practice also works offline later
   const rows = COURSES.map(c => ({ c, r: record(c, ctx.scoped()) }));
   // Worst results first, as long as there are enough games to say anything.
   const weak = rows.filter(x => x.r.n >= 3 && mastery(st, x.c) < x.c.lines.length).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0];
@@ -28,12 +29,12 @@ export async function openingsHome(ctx) {
 }
 const bars = n => h('span', { class: 'bars', role: 'img', 'aria-label': `${n} of 3` }, [0, 1, 2].map(i => h('i', { class: i < n ? 'on' : '' })));
 export async function course(ctx, c) {
-  const st = (await ctx.S.store.get('openings')) || {}, pr = ((await ctx.S.store.get('practice')) || {})[c.id], lv = level(ctx.scoped()), ready = c.lines.some((_, i) => st[lineId(c, i)]), r = record(c, ctx.scoped()), l = r.left[0], end = steps(c, 0).at(-1), b = board(end.after, { color: c.color, label: `Where the main line of the ${c.name} ends up` });
+  const st = (await ctx.S.store.get('openings')) || {}, pr = ((await ctx.S.store.get('practice')) || {})[c.id], lv = level(ctx.scoped(), ctx.S.set.partner), foe = BOTS.find(b => b.id === lv.pick), ready = c.lines.some((_, i) => st[lineId(c, i)]), r = record(c, ctx.scoped()), l = r.left[0], end = steps(c, 0).at(-1), b = board(end.after, { color: c.color, label: `Where the main line of the ${c.name} ends up` });
   const next = c.lines.findIndex((_, i) => (st[lineId(c, i)]?.ok || 0) < 2);
   show(h('button', { class: 'link', onclick: () => ctx.go('openings') }, 'All openings'), h('div', { class: 'split' }, h('div', {}, h('h1', {}, c.name), h('p', { class: 'habit' }, c.idea), b.el),
     h('div', { class: 'under' }, h('button', { class: (ready ? '' : 'main ') + 'wide', onclick: () => drill(ctx, c, next < 0 ? Math.floor(Math.random() * c.lines.length) : next, next >= 0 && !st[lineId(c, next)]) }, next < 0 ? 'Repeat a random line' : st[lineId(c, next)] ? 'Learn: continue' : ready ? 'Learn the next line' : 'Learn'),
       h('button', { class: (ready ? 'main ' : '') + 'wide', style: 'margin-top:8px', onclick: () => practise(ctx, c, () => course(ctx, c)) }, 'Practice'),
-      h('p', { class: 'small quiet', style: 'margin:8px 0 0' }, pr ? `Practised ${plural(pr.n, 'time')}, ${pr.clean} without a slip.` : `They leave the line, like real opponents do${lv.rating ? `. Plays like the people you meet, about ${lv.rating}` : ''}.`),
+      h('p', { class: 'small quiet', style: 'margin:8px 0 0' }, pr ? `Practised ${plural(pr.n, 'time')}, ${pr.clean} without a slip. ` : 'They leave the line, like real opponents do. ', foe ? `You face ${foe.name}. ` : lv.rating ? `They play like the people you meet, about ${lv.rating}. ` : '', h('button', { class: 'link', onclick: () => ctx.go('settings') }, 'Change')),
       r.n < 2 && strength(c.id) ? h('p', { class: 'edge', style: 'margin-top:14px' }, bars(strength(c.id).bars), strength(c.id).text + ' below 1000') : r.n ? h('p', { style: 'margin-top:16px' }, `You won ${r.won} of ${r.n}.`, l && l.n > 1 ? ` ${l.n} times you played ${l.what} on move ${l.move}.` : '') : null,
       h('ul', { class: 'list', style: 'margin-top:14px' }, c.lines.map((x, i) => { const s = st[lineId(c, i)]; return h('li', {}, h('button', { class: 'item', onclick: () => drill(ctx, c, i, !s) }, h('strong', {}, x.name), h('span', { class: 'r' }, pips(Math.min(2, s?.ok || 0), 2)))); })))));
   scrollTo(0, 0);
