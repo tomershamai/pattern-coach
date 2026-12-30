@@ -21,7 +21,7 @@ setMotion();
 export const flash = (el, kind) => { if (!moving() || !el) return; el.classList.remove('f-good', 'f-bad'); void el.offsetWidth; el.classList.add('f-' + kind); setTimeout(() => el.classList.remove('f-' + kind), 900); };
 // A small burst of board squares, for a set well done or a mate.
 export function cheer() {
-  if (!moving()) return; const box = h('div', { class: 'cheer', 'aria-hidden': 'true' }), hue = ['var(--green)', 'var(--sq-light)', 'var(--sq-dark)', 'var(--clock)'];
+  if (!moving()) return; const box = h('div', { class: 'cheer', 'aria-hidden': 'true' }), hue = ['var(--good)', 'var(--sq-light)', 'var(--sq-dark)', 'var(--clock)'];
   for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * 190; box.append(h('i', { style: `background:${hue[i % 4]};--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d - 60)}px;--r:${Math.round(Math.random() * 540 - 270)}deg;animation-delay:${Math.round(Math.random() * 90)}ms` })); }
   document.body.append(box); setTimeout(() => box.remove(), 1500);
 }

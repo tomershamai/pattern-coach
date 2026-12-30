@@ -6,6 +6,7 @@ import { recall, remember, report } from './remember.js';
 import { playHome, playFrom, leavePlay, closest } from './play.js';
 import { BOTS } from './bot.js';
 import { portrait } from './faces.js';
+import { THEMES, PIECES, applyLook, swatch } from './look.js';
 import { openingsHome } from './openings-view.js';
 import { browserEngine } from './engine.js';
 import { analyseGame } from './analyse.js';
@@ -102,7 +103,7 @@ function welcome(msg) {
 async function openUser(u) {
   S.store = await Store.open(u); S.user = u; await remember(u);
   [S.games, S.items] = await Promise.all([S.store.all('games'), S.store.all('items')]);
-  S.set = { ...DEFAULTS, ...(await S.store.get('settings')) }; setMotion(S.set.motion); S.focus = (await S.store.get('focus')) || {}; S.news = (await S.store.get('news')) || []; S.error = '';
+  S.set = { ...DEFAULTS, ...(await S.store.get('settings')) }; setMotion(S.set.motion); applyLook(S.set); S.focus = (await S.store.get('focus')) || {}; S.news = (await S.store.get('news')) || []; S.error = '';
   if ((await S.store.get('rules')) !== RULES_VERSION) {       // sorting rules improved: re-sort saved games, no engine needed
     const done = S.games.filter(g => g.analysis);
     for (const g of done) g.analysis.events = g.analysis.events.map(resort);
@@ -293,10 +294,12 @@ function settings() {
   const names = { rapid: 'Rapid', blitz: 'Blitz', bullet: 'Bullet', daily: 'Daily' };
   const near = closest(analysed(scoped()).slice(-30)), keep = (k, v, t) => { S.set[k] = v; S.store.set('settings', S.set); toast(t); };
   const pick = (key, list, cls, said) => { const box = h('div', { class: cls, role: 'radiogroup' }), draw = () => box.replaceChildren(...list.map(([v, ...x]) => h('button', { role: 'radio', 'aria-checked': String(S.set[key] === v), onclick: () => { keep(key, v, said(v)); draw(); } }, x))); draw(); return box; };
+  const look = (key, cls, list) => { const now = () => S.set[key] || list[0][0], box = h('div', { class: cls, role: 'radiogroup' }), all = list.map(([id, ...x]) => h('button', { role: 'radio', 'aria-checked': String(now() === id), onclick: e => { S.set[key] = id; S.store.set('settings', S.set); applyLook(S.set); all.forEach(b => b.setAttribute('aria-checked', String(b === e.currentTarget))); } }, x)); box.append(...all); return box; };
   const auto = h('span', { class: 'face autoface', 'aria-hidden': 'true' }); auto.innerHTML = '<svg viewBox="0 0 96 96" width="56" height="56"><rect width="96" height="96" rx="22" fill="var(--green-wash)"/><path d="M24 34h48M24 34l11-11M24 34l11 11M72 62H24M72 62L61 51M72 62L61 73" fill="none" stroke="var(--green)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const foes = [['auto', auto, h('span', { class: 'who' }, h('strong', {}, 'Matched to you'), h('span', {}, 'Follows the people you meet'))], ...BOTS.map(b => [b.id, portrait(b.id, 56), h('span', { class: 'who' }, h('strong', {}, b.name), h('span', {}, b.about))])];
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Settings'),
     h('section', { class: 'set' }, h('h2', {}, 'Your opponent'), h('p', { class: 'small quiet' }, 'For opening practice, and when you play on from it. Too easy? Go down the list. Too hard? Go up.'), pick('partner', foes, 'foes', v => v === 'auto' ? 'Matched to your games.' : `${BOTS.find(b => b.id === v).name} it is.`)),
+    h('section', { class: 'set' }, h('h2', {}, 'Theme'), look('theme', 'looks', THEMES.map(t => [t.id, swatch(t), h('span', {}, t.name)])), h('h2', { style: 'margin-top:1.6rem' }, 'Pieces'), look('pieces', 'sets', PIECES.map(([id, n]) => [id, h('span', { class: 'pair', 'data-set': id, 'aria-hidden': 'true' }, h('i', {}, h('b', { class: 'tk n lite' })), h('i', {}, h('b', { class: 'tk q dark' }))), h('span', {}, n)]))),
     h('section', { class: 'set' }, h('h2', {}, 'Animations'), (() => { const box = h('div', { class: 'seg', role: 'radiogroup' }), draw = () => box.replaceChildren(...[['on', 'On'], ['off', 'Off']].map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String((moving() ? 'on' : 'off') === v), onclick: () => { S.set.motion = v; S.store.set('settings', S.set); setMotion(v); draw(); toast(v === 'on' ? 'Animations on.' : 'Animations off.'); } }, t))); draw(); return box; })(), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Off also stops the pieces from sliding. Replays still play move by move.')),
     h('section', { class: 'set' }, h('h2', {}, 'When the coach stops you'), h('span', { class: 'lab' }, 'In opening practice'), pick('strictOpen', [['calm', 'Blunders only'], ['normal', 'Mistakes'], ['strict', 'Small slips too']], 'seg', () => 'Saved.'), h('span', { class: 'lab', style: 'margin-top:14px' }, 'In bot games'), pick('strict', [['calm', 'Blunders only'], ['normal', 'Mistakes'], ['strict', 'Small slips too']], 'seg', () => 'Saved.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Smaller mistakes wait until the end of the round or game. You can switch him off for bot games in the Play tab.')),
     h('section', { class: 'set' }, h('h2', {}, 'Player'), h('p', {}, S.user), h('button', { disabled: !!S.job, onclick: async () => { await remember(null); S.store = null; welcome(); } }, 'Switch player'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, "Each player's progress is kept separately on this device.")),

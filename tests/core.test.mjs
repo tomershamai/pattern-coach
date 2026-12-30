@@ -167,3 +167,11 @@ test('ideas: forced replies are explained one by one (reported position)', () =>
 test('library: every "not safe" puzzle comes with a reason', () => {
   const L = JSON.parse(fs.readFileSync(new URL('../data/puzzles.json', import.meta.url))); for (const q of L) if (q.kind === 'safe' && !q.calm) assert.ok(lesson(q).bad, q.id);
 });
+import { THEMES, PIECES, cssOf } from '../js/look.js';
+test('themes: readable text, clear squares, and right never looks like wrong', () => {
+  const L = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0), C = (a, b) => { const [x, y] = [L(a), L(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+  for (const t of THEMES) { const v = Object.fromEntries(cssOf(t).split(';').map(x => x.split(/:(.*)/).slice(0, 2).map(y => y.replace('--', '')))), ok = (a, b, n) => assert.ok(C(v[a], v[b]) >= n, `${t.id} ${a} on ${b} ${C(v[a], v[b]).toFixed(2)}`);
+    for (const bg of ['ground', 'sheet']) for (const fg of ['ink', 'soft', 'green', 'good', 'red']) ok(fg, bg, 4.5);
+    ok('on-green', 'green', 4.5); ok('on-good', 'good', 4.5); ok('good', 'good-wash', 4.5); ok('red', 'red-wash', 4.5); ok('green', 'green-wash', 4.5); ok('sq-light', 'sq-dark', 1.8); }
+  assert.equal(new Set(THEMES.map(t => t.id)).size, THEMES.length); assert.equal(PIECES.length, 3);
+});
