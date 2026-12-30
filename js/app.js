@@ -250,14 +250,25 @@ function question(q, i, n, res, pattern, next) {
     const truth = q.ev ? explain(q.ev) : ['missed_capture', 'missed_tactic', 'missed_mate', 'wrong_capture', 'endgame'].includes(q.pattern) || q.side === 'you' ? explain(q) : `${best} was the strongest move.`;
     const learn = fromEvent(q.ev || q, { reveal: !!q.ev });
     const reveal = () => b.set(q.fen, { arrows: [[e.best.pv[0], 'green'], q.ev ? [q.uci, 'red'] : ['', '']] });
-    say(q.ev ? `Find something better than ${played}.` : `Find a strong move for ${side}.`, giveUp(() => finish(false, truth, reveal, learn)));
-    b.set(q.fen, { onMove: async u => {
-      const san = play(new Chess(q.fen), u).san; b.set(after(q.fen, u), { last: sq2(u) }); out.append(h('p', { class: 'quiet' }, 'Checking your move…'));
-      const j = await judge(engine(), q.fen, u, e.best).catch(() => null); if (closed) return;
-      if (!j) return finish(false, truth, reveal, learn);
-      if (j.ok) return finish(true, san === best ? `${san} is the best move here.` : `${san} works too. The engine's pick was ${best}.`, null, { ...learn, tabs: san === best ? [...learn.tabs].reverse() : [j.tab, ...learn.tabs.filter(x => x.label !== san)] });
-      finish(false, truth, null, { tabs: [j.tab], words: [], hidden: { ...learn, text: truth } });
-    } });
+    const ask = remind => {
+      say(q.ev ? `Find something better than ${played}.` : `Find a strong move for ${side}.`, h('div', { class: 'row' }, giveUp(() => finish(false, truth, reveal, learn)), remind && h('button', { class: 'link', onclick: intro }, 'Remind me')));
+      b.set(q.fen, { onMove: async u => {
+        const san = play(new Chess(q.fen), u).san; b.set(after(q.fen, u), { last: sq2(u) }); out.append(h('p', { class: 'quiet' }, 'Checking your move…'));
+        const j = await judge(engine(), q.fen, u, e.best).catch(() => null); if (closed) return;
+        if (!j) return finish(false, truth, reveal, learn);
+        // Only the move just chosen is explained here; the one from the game was covered first.
+        const best1 = learn.tabs.filter(x => x.kind === 'good');
+        if (j.ok) return finish(true, san === best ? `${san} is the best move here.` : `${san} works too. The engine's pick was ${best}.`, null, { ...learn, cueFor: 'good', tabs: san === best ? best1 : [j.tab, ...best1] });
+        finish(false, truth, null, { tabs: [j.tab], words: [], hidden: { ...learn, tabs: best1, text: truth } });
+      } });
+    };
+    // First visit to one of your own mistakes: see what went wrong, then solve it. Later visits ask straight away.
+    const intro = () => {
+      const x = q.ev, missed = { missed_capture: 'You missed a free piece', missed_tactic: 'You missed a tactic', missed_mate: 'You missed checkmate', wrong_capture: 'There was a better capture', endgame: 'Too passive' }[x.pattern];
+      const tab = missed ? lineTab('bad', played, q.fen, [q.uci], { step: 0, pre: true, short: missed }) : learn.tabs[0];
+      say(`You played ${played}`, demo(b, { tabs: [{ ...tab, cue: !missed && learn.cueFor === 'bad' ? learn.cue : null, words: [] }] }), h('button', { class: 'main wide next', onclick: () => ask(true) }, 'Find something better'));
+    };
+    q.ev && !S.items.some(x => x.id === q.id) ? intro() : ask(!!q.ev);
   }
 }
 // "What can they take?": show the capture, then (in your own games) what to do about it.
