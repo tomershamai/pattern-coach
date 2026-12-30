@@ -1,0 +1,97 @@
+// Practising an opening against someone who does not know the script.
+// The opponent's moves come from human.js (what people of that rating play) and from your own games,
+// never from Stockfish. Stockfish only judges your moves. Everything here is plain logic; the screen is practice-view.js.
+import { Chess } from '../vendor/chess.js';
+import { NAME, VAL, play, uciOf, other, flipTurn, seeSquare } from './core.js';
+import { steps } from './openings.js';
+
+export const key = fen => fen.split(' ').slice(0, 4).join(' ');
+
+// ---------- who sits across the board ----------
+// Chess.com to Lichess (the networks were trained there): 800 is about 1150, 1200 about 1455, 2300 about 2300 (ChessGoals comparison).
+export const toLichess = r => Math.round(r < 800 ? 1150 - (800 - r) * .75 : r < 1200 ? 1150 + (r - 800) * .7625 : 1455 + (r - 1200) * .77);
+const NETS = [1100, 1300, 1500, 1700, 1900];
+// Below the weakest network, people's choices are more scattered. 1.25 fitted best on 958 moves by real opponents rated 340 to 430.
+export function level(games) {
+  const r = [...games].sort((a, b) => b.endTime - a.endTime).slice(0, 20).map(g => +g.oppRating).filter(x => x > 0);
+  if (!r.length) return { rating: null, net: 1100, temp: 1 };
+  const rating = Math.round(r.reduce((a, b) => a + b, 0) / r.length), l = toLichess(rating);
+  return { rating, net: NETS.reduce((a, b) => (Math.abs(b - l) < Math.abs(a - l) ? b : a)), temp: l < 1000 ? 1.25 : 1 };
+}
+
+// ---------- what is known about the opening ----------
+const maps = new Map();
+export function tree(course) {                                                    // position -> course moves there
+  if (maps.has(course.id)) return maps.get(course.id); const t = new Map();
+  course.lines.forEach((_, i) => steps(course, i).forEach(s => { const k = key(s.fen), l = t.get(k) || []; if (!l.some(x => x.uci === s.uci)) l.push(s); t.set(k, l); }));
+  maps.set(course.id, t); return t;
+}
+// Replies your real opponents played, by position.
+export function met(games, color) {
+  const out = new Map();
+  for (const g of games.slice(-300)) {
+    if (g.color !== color) continue; const c = new Chess(); try { c.loadPgn(g.pgn); } catch { continue; }
+    for (const m of c.history({ verbose: true }).slice(0, 24)) if (m.color !== color) { const k = key(m.before), o = out.get(k) || {}; o[uciOf(m)] = (o[uciOf(m)] || 0) + 1; out.set(k, o); }
+  }
+  return out;
+}
+// The moves that define the opening, e.g. e4 e5 Nf3 Nc6 d4 for the Scotch. Only starts that the course teaches.
+export function entries(course) {
+  return [course.match].flat().map(m => m.split(' ')).filter(m => course.lines.some(l => l.moves.split(' ').slice(0, m.length).join(' ') === m.join(' ')));
+}
+
+// ---------- choosing the opponent's move ----------
+const pickBy = (a, w, rnd) => { let t = a.reduce((s, x) => s + w(x), 0) * rnd(); for (const x of a) { t -= w(x); if (t <= 0) return x; } return a.at(-1); };
+//   people  [{ uci, san, p }] from human.js      own   { uci: times met in your own games }
+//   book    course replies here                  mode  'book' stays in the course, 'leave' leaves it, 'free' anything natural
+//   seen    { "position uci": 'ok' | 'bad' } so you meet new problems, and the ones that went wrong again
+export function reply({ fen, people, own = {}, book = [], mode = 'free', temp = 1, seen = {}, rnd = Math.random }) {
+  const n = Object.values(own).reduce((a, b) => a + b, 0), share = n / (n + 6), k = key(fen);
+  let list = people.map(m => ({ ...m, p: Math.pow(m.p, 1 / temp) })); const z = list.reduce((a, m) => a + m.p, 0);
+  list = list.map(m => ({ ...m, met: own[m.uci] || 0, book: book.some(b => b.uci === m.uci), p: (1 - share) * m.p / z + (n ? share * (own[m.uci] || 0) / n : 0) }));
+  if (mode === 'book' && book.length) { const b = list.filter(m => m.book); return pickBy(b, m => m.p + .02, rnd); }
+  let pool = mode === 'leave' ? list.filter(m => !m.book) : list; if (!pool.length) pool = list;
+  const top = Math.max(...pool.map(m => m.p)); pool = pool.filter(m => m.p >= Math.max(.03, top * .12) || m.p === top);   // nothing far-fetched
+  return pickBy(pool, m => m.p * (mode === 'leave' ? { ok: .25, bad: 2 }[seen[k + ' ' + m.uci]] || 1 : 1), rnd);
+}
+
+// ---------- what a move does, in words. Only things that can be read off the board. ----------
+const HOME = { w: '1', b: '8' }, list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
+export function tells(fen, uci, mine) {
+  const b = new Chess(fen), me = b.turn(), O = other(me), a = new Chess(fen), m = play(a, uci), out = { hit: [], arrows: [] }, yo = mine ? 'your' : 'their', op = mine ? 'their' : 'your';
+  const done = (text, x = {}) => ({ text, ...out, ...x });
+  if (a.isCheckmate()) return done('Checkmate.');
+  // Real threats only: the piece could actually be won if it stayed there.
+  const f = flipTurn(a.fen()), F = f && new Chess(f), risk = F ? a.board().flat().filter(p => p && p.color === O && p.type !== 'k' && seeSquare(F, p.square) >= 1 && seeSquare(b, p.square) < 1).sort((x, y) => VAL[y.type] - VAL[x.type]) : [];
+  const names = list(risk.slice(0, 2).map(p => `${op} ${NAME[p.type]} on ${p.square}`)), show = { hit: risk.slice(0, 2).map(p => p.square), threat: risk.length > 0 };
+  const loose = seeSquare(a, m.to) >= 1;                                         // the piece that moved can itself be taken
+  if (a.inCheck()) return done(risk.length ? `Check, and it attacks ${names}.` : loose ? 'Check.' : `Check. ${mine ? 'They have' : 'You have'} to answer it.`, { ...show, threat: true });
+  if (m.piece === 'k' && !/^O-O/.test(m.san) && Number(fen.split(' ')[5]) <= 12 && fen.split(' ')[2].split('').some(x => x !== '-' && (x === x.toUpperCase()) === (me === 'w'))) return done(`${mine ? 'Your' : 'Their'} king moved, so ${mine ? 'you' : 'they'} can't castle any more.`);
+  if (m.captured) return done(`It takes ${op} ${NAME[m.captured]}${m.isEnPassant?.() || m.flags.includes('e') ? ' in passing' : ` on ${m.to}`}${risk.length ? `, and now attacks ${names}` : ''}.`, { ...show, took: true });
+  if (risk.length) return done(`It attacks ${names}.`, { ...show, arrows: [] });
+  if (/^O-O/.test(m.san)) return done(mine ? 'Your king is safe, and the rook joins in.' : 'Their king is safe now, and the rook joins in.');
+  const was = flipTurn(fen); if (was && seeSquare(new Chess(was), m.from) >= 1 && !loose) return done(`${mine ? 'Your' : 'Their'} ${NAME[m.piece]} steps out of danger.`);
+  const guards = b.board().flat().filter(p => p && p.color === me && !'k'.includes(p.type) && p.square !== m.from && seeSquare(new Chess(flipTurn(fen) || fen), p.square) >= 1 && flipTurn(fen) && seeSquare(a, p.square) < 1);
+  if (guards.length) return done(`It protects ${yo} ${NAME[guards[0].type]} on ${guards[0].square}.`);
+  const early = Number(fen.split(' ')[5]) <= 12, [fx, fy] = [m.from.charCodeAt(0), +m.from[1]];
+  if (m.piece === 'q' && Number(fen.split(' ')[5]) <= 6 && !mine) return done('Their queen is out early. If you can attack it with a developing move, you win time.');
+  if ('nb'.includes(m.piece) && m.from[1] === HOME[me]) return done(`${mine ? 'It' : 'They'} bring${mine ? 's' : ''} a new piece out.`);
+  if ('nb'.includes(m.piece) && early) return done(`${mine ? 'You moved' : 'They moved'} that ${NAME[m.piece]} a second time.`, { slow: true });
+  if (m.piece === 'p') {
+    const home = me === 'w' ? 2 : 7, up = me === 'w' ? 1 : -1, bis = [-1, 1].map(d => String.fromCharCode(fx + d) + HOME[me]).filter(s => 'cf'.includes(s[0]) && b.get(s)?.type === 'b' && b.get(s).color === me);
+    const centre = 'de'.includes(m.to[0]) && '45'.includes(m.to[1]), way = s => { const d = fx - s.charCodeAt(0); return `${m.from[0]}${home}` === m.from && Math.abs(d) === 1 && fy === home; };
+    const opens = bis.filter(way), shut = 'cf'.split('').map(c => c + HOME[me]).filter(s => { const q = b.get(s); if (q?.type !== 'b' || q.color !== me) return false; const d = m.to.charCodeAt(0) - s.charCodeAt(0), r = (+m.to[1] - +s[1]) * up; return Math.abs(d) === r && r === 2 && !b.get(String.fromCharCode(s.charCodeAt(0) + Math.sign(d)) + (+s[1] + up)); });
+    if (centre) return done(`It takes space in the centre${opens.length ? ` and lets ${yo} bishop out` : ''}.`);
+    if (shut.length) return done(`It holds the centre, but shuts in ${yo} bishop on ${shut[0]}.`.replace('holds the centre, but shuts', 'de'.includes(m.to[0]) ? 'holds the centre, but shuts' : 'shuts'));
+    if (opens.length) return done(`It lets ${yo} bishop on ${opens[0]} out.`);
+    if ('ah'.includes(m.to[0]) && early) return done('A slow move: it brings no piece out.', { slow: true });
+    if ('cf'.includes(m.to[0]) && '45'.includes(m.to[1])) return done('It goes for the centre from the side.');
+  }
+  return done('');
+}
+// What is left of the usual opening jobs.
+export function todo(fen, me) {
+  const c = new Chess(fen), home = c.board().flat().filter(p => p && p.color === me && 'nb'.includes(p.type) && p.square[1] === HOME[me] && ('n' === p.type ? 'bg' : 'cf').includes(p.square[0])).length;
+  const can = fen.split(' ')[2].split('').some(x => x !== '-' && (x === x.toUpperCase()) === (me === 'w')), castle = can && c.get('e' + HOME[me])?.type === 'k';
+  return [home && `bring out ${home} more piece${home > 1 ? 's' : ''}`, castle && 'castle'].filter(Boolean);
+}

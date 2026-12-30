@@ -118,3 +118,34 @@ test('bots always play a legal move, also without the engine naming one', async 
   const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', eng = { eval: async () => ({ pv: ['e2e4'], score: { cp: 0 } }), moves: async () => [{ uci: 'e2e4', score: { cp: 30 } }, { uci: 'a2a3', score: { cp: -20 } }] };
   for (const b of BOTS) for (let i = 0; i < 20; i++) { const u = await botMove(fen, b, eng); assert.ok(new Chess(fen).moves({ verbose: true }).some(m => m.lan === u), b.name + ' ' + u); }
 });
+
+import { tells, todo, reply, level, toLichess, tree, entries, met, key } from '../js/practice.js';
+import { parseNet, guess } from '../js/human.js';
+import fs from 'node:fs';
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', at = s => { const c = new Chess(); s.split(' ').forEach(m => c.move(m)); return c.fen(); };
+test('practice: the opponent follows the rating of the people you meet', () => {
+  const g = r => Array.from({ length: 25 }, (_, i) => ({ endTime: i, oppRating: r }));
+  assert.deepEqual([400, 1000, 1200, 1600, 2300].map(r => level(g(r)).net), [1100, 1300, 1500, 1700, 1900]);
+  assert.equal(level([]).rating, null); assert.equal(level([...g(400).slice(0, 5), ...g(1200).map(x => ({ ...x, endTime: x.endTime + 100 }))]).rating, 1200);
+  for (let r = 200; r < 2400; r += 50) assert.ok(toLichess(r + 50) > toLichess(r));
+});
+test('practice: what the coach says is on the board', () => {
+  const T = (line, uci, mine) => tells(at(line), uci, mine).text;
+  assert.match(T('e4 e5', 'g1f3', true), /attacks their pawn on e5/); assert.match(T('e4 e5 Nf3', 'b8c6'), /protects their pawn on e5/);
+  assert.match(T('e4 e5 Nf3', 'd7d6'), /protects their pawn on e5|shuts in their bishop on f8/); assert.match(T('e4 e5 Nf3', 'f7f6'), /protects their pawn/);
+  assert.match(T('e4 e5 Nf3 Nc6 Bc4 Nf6', 'f3g5', true), /attacks their pawn on f7/); assert.match(T('e4 e5', 'e1e2', true), /can't castle/);
+  assert.ok(tells(at('e4 e5 Nf3 Nc6 Bc4'), 'h7h6').slow); assert.deepEqual(todo(START, 'w'), ['bring out 4 more pieces', 'castle']);
+});
+test('practice: leaving the line, staying in it, and your own games', () => {
+  const c = COURSES.find(x => x.id === 'italian'), fen = at('e4 e5 Nf3'), book = tree(c).get(key(fen)), people = [['b8c6', .6], ['d7d6', .15], ['g8f6', .1], ['f8c5', .08], ['a7a6', .005]].map(([uci, p]) => ({ uci, san: uci, p }));
+  for (let i = 0; i < 300; i++) {
+    const s = reply({ fen, people, book, mode: 'book' }); assert.ok(book.some(b => b.uci === s.uci)); const m = reply({ fen, people, book, mode: 'leave' }); assert.ok(!book.some(b => b.uci === m.uci)); assert.notEqual(m.uci, 'a7a6');
+  }
+  const own = met([{ color: 'w', pgn: '1. e4 e5 2. Nf3 f6 1-0' }, { color: 'b', pgn: '1. e4 e5 2. Nf3 d6 1-0' }], 'w'); assert.deepEqual(own.get(key(fen)), { f7f6: 1 });
+  let n = 0; for (let i = 0; i < 500; i++) if (reply({ fen, people: [...people, { uci: 'f7f6', san: 'f6', p: .02 }], own: { f7f6: 9 }, book, mode: 'leave' }).uci === 'f7f6') n++; assert.ok(n > 250);
+});
+test('practice: every opening has a start the course teaches', () => { for (const c of COURSES) { assert.ok(entries(c).length, c.id); for (const e of entries(c)) assert.ok(tree(c).has(key(at(e.join(' ')))), c.id); } });
+test('human moves: the networks load, stay legal and see both colours alike', () => {
+  for (const r of [1100, 1300, 1500, 1700, 1900]) { const net = parseNet(new Uint8Array(fs.readFileSync(new URL(`../data/human-${r}.bin`, import.meta.url)))), a = guess(net, []); assert.match(a[0].san, /^[ed]4$/); assert.ok(Math.abs(a.reduce((s, m) => s + m.p, 0) - 1) < 1e-6);
+    const b = guess(net, ['e2e4', 'e7e5', 'g1f3']); assert.equal(b[0].san, 'Nc6'); assert.equal(b.length, 29); }
+});

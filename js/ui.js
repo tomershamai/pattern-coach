@@ -125,7 +125,7 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
       tried = true; const x = r.tab, same = spec.tabs.find(y => y.label === x.label);
       if (!same) spec.tabs = [...spec.tabs.filter(y => !y.extra), Object.assign(x, { extra: true })];   // keep the row short: one extra try at a time
       intro = r.ok ? 'Yes, that works' : 'That has a problem too';
-      if (r.ok) { hidden = null; onFound?.(); } run(same || x);
+      if (r.ok) { hidden = null; onFound?.(u); } run(same || x);
     } });
     quest && hidden ? wait(quest, 'Play it on the board.') : wait('Go on, try another move', 'Play anything. I will show you where it leads.'); want();
   };

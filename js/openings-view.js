@@ -1,13 +1,15 @@
-// Learn an opening by following arrows, repeat it from memory, then play on against a bot.
+// Learn an opening by following arrows, repeat it from memory, then practise it (practice-view.js).
 import { play } from './core.js';
 import { Chess } from '../vendor/chess.js';
 import { COURSES, EDGE, strength, steps, lineId, mastery, record, alsoRight } from './openings.js';
-import { closest } from './play.js';
+import { practise, loadNet } from './practice-view.js';
+import { level } from './practice.js';
 import { h, plural, show, showFit, board, sq2, talk, acts } from './ui.js';
 
 const pips = (n, of) => h('span', { class: 'pips', role: 'img', 'aria-label': `${n} of ${of} lines known` }, Array.from({ length: of }, (_, i) => h('i', { class: i < n ? 'on' : '' })));
 export async function openingsHome(ctx) {
   const st = (await ctx.S.store.get('openings')) || {}; if (ctx.S.view !== 'openings') return;
+  loadNet(level(ctx.scoped()).net).catch(() => {});            // so Practice also works offline later
   const rows = COURSES.map(c => ({ c, r: record(c, ctx.scoped()) }));
   // Worst results first, as long as there are enough games to say anything.
   const weak = rows.filter(x => x.r.n >= 3 && mastery(st, x.c) < x.c.lines.length).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0];
@@ -25,11 +27,13 @@ export async function openingsHome(ctx) {
     h('p', { class: 'small quiet', style: 'margin-top:16px' }, 'Results come from millions of online games (LWSED, Chessigma and Chessbook, 2026). The gaps are small: knowing an opening well matters more than which one you pick.')));
 }
 const bars = n => h('span', { class: 'bars', role: 'img', 'aria-label': `${n} of 3` }, [0, 1, 2].map(i => h('i', { class: i < n ? 'on' : '' })));
-async function course(ctx, c) {
-  const st = (await ctx.S.store.get('openings')) || {}, r = record(c, ctx.scoped()), l = r.left[0], end = steps(c, 0).at(-1), b = board(end.after, { color: c.color, label: `Where the main line of the ${c.name} ends up` });
+export async function course(ctx, c) {
+  const st = (await ctx.S.store.get('openings')) || {}, pr = ((await ctx.S.store.get('practice')) || {})[c.id], lv = level(ctx.scoped()), ready = c.lines.some((_, i) => st[lineId(c, i)]), r = record(c, ctx.scoped()), l = r.left[0], end = steps(c, 0).at(-1), b = board(end.after, { color: c.color, label: `Where the main line of the ${c.name} ends up` });
   const next = c.lines.findIndex((_, i) => (st[lineId(c, i)]?.ok || 0) < 2);
   show(h('button', { class: 'link', onclick: () => ctx.go('openings') }, 'All openings'), h('div', { class: 'split' }, h('div', {}, h('h1', {}, c.name), h('p', { class: 'habit' }, c.idea), b.el),
-    h('div', { class: 'under' }, h('button', { class: 'main wide', onclick: () => drill(ctx, c, next < 0 ? Math.floor(Math.random() * c.lines.length) : next, next >= 0 && !st[lineId(c, next)]) }, next < 0 ? 'Practise a random line' : st[lineId(c, next)] ? 'Continue' : 'Start'),
+    h('div', { class: 'under' }, h('button', { class: (ready ? '' : 'main ') + 'wide', onclick: () => drill(ctx, c, next < 0 ? Math.floor(Math.random() * c.lines.length) : next, next >= 0 && !st[lineId(c, next)]) }, next < 0 ? 'Repeat a random line' : st[lineId(c, next)] ? 'Learn: continue' : ready ? 'Learn the next line' : 'Learn'),
+      h('button', { class: (ready ? 'main ' : '') + 'wide', style: 'margin-top:8px', onclick: () => practise(ctx, c, () => course(ctx, c)) }, 'Practice'),
+      h('p', { class: 'small quiet', style: 'margin:8px 0 0' }, pr ? `Practised ${plural(pr.n, 'time')}, ${pr.clean} without a slip.` : `They leave the line, like real opponents do${lv.rating ? `. Plays like the people you meet, about ${lv.rating}` : ''}.`),
       r.n < 2 && strength(c.id) ? h('p', { class: 'edge', style: 'margin-top:14px' }, bars(strength(c.id).bars), strength(c.id).text + ' below 1000') : r.n ? h('p', { style: 'margin-top:16px' }, `You won ${r.won} of ${r.n}.`, l && l.n > 1 ? ` ${l.n} times you played ${l.what} on move ${l.move}.` : '') : null,
       h('ul', { class: 'list', style: 'margin-top:14px' }, c.lines.map((x, i) => { const s = st[lineId(c, i)]; return h('li', {}, h('button', { class: 'item', onclick: () => drill(ctx, c, i, !s) }, h('strong', {}, x.name), h('span', { class: 'r' }, pips(Math.min(2, s?.ok || 0), 2)))); })))));
   scrollTo(0, 0);
@@ -61,9 +65,9 @@ function drill(ctx, c, i, guided) {
   async function end() {
     const all = (await ctx.S.store.get('openings')) || {}, id = lineId(c, i), o = all[id] || { ok: 0 };
     if (!guided) o.ok = miss ? Math.max(0, o.ok - 1) : o.ok + 1; all[id] = o; await ctx.S.store.set('openings', all); if (!on()) return;
-    const more = c.lines.findIndex((_, j) => j !== i && (all[lineId(c, j)]?.ok || 0) < 2), bot = closest(ctx.analysed(ctx.scoped()).slice(-30));
+    const more = c.lines.findIndex((_, j) => j !== i && (all[lineId(c, j)]?.ok || 0) < 2);
     side.replaceChildren(h('div', { class: 'done' }, talk(guided ? 'Line learned' : miss ? `Good. ${plural(miss, 'slip')}` : 'Perfect', guided ? 'Now try it without my arrows.' : miss ? 'Do it once more to make it stick.' : 'You know this one.', { tone: 'good' })),
-      acts(more >= 0 && !guided ? h('button', { onclick: () => drill(ctx, c, more, !all[lineId(c, more)]) }, 'Next line') : null, h('button', { onclick: () => ctx.playFrom({ bot: bot?.id || 'dana', color: c.color, coach: true, moves: st.map(s => s.uci), events: [] }) }, 'Play on'), h('button', { class: 'main', onclick: () => drill(ctx, c, i, false) }, guided ? 'From memory' : 'Again')));
+      acts(more >= 0 && !guided ? h('button', { onclick: () => drill(ctx, c, more, !all[lineId(c, more)]) }, 'Next line') : null, h('button', { onclick: () => practise(ctx, c, () => course(ctx, c)) }, 'Practice'), h('button', { class: 'main', onclick: () => drill(ctx, c, i, false) }, guided ? 'From memory' : 'Again')));
   }
   step();
 }

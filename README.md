@@ -32,3 +32,5 @@ After changing any file, raise the number in `CACHE` at the top of `sw.js` so ph
 `tools/` holds the scripts that built `data/puzzles.json`; the app does not need them.
 
 Licence: GPL-3.0-or-later. See LICENSES.txt for the parts it includes.
+
+Practice (Openings tab): the opponent's moves come from the Maia networks (data/human-*.bin), chosen by the rating of the player's recent opponents, plus replies met in their own games. Stockfish only judges the player's moves.
