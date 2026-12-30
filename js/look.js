@@ -11,9 +11,11 @@ export const THEMES = [
   T('sea', 'Deep sea', { ground: '#07232c', sheet: '#0e323d', ink: '#e6f7f7', soft: '#a9cdd3', rule: '#1f4f5c', green: '#5edbd0', 'on-green': '#042722', 'green-wash': '#125054', edge: '#2f9a92', light: '#d3efe9', dark: '#4a9aa3', good: '#a5e07a', 'on-good': '#15280a', 'good-wash': '#2c5236' }, true),
   T('space', 'Outer space', { ground: '#100e20', sheet: '#1c1934', ink: '#efedfb', soft: '#b0a9d4', rule: '#373160', green: '#bda6ff', 'on-green': '#1a0f3a', 'green-wash': '#3a2f6b', edge: '#8068cc', light: '#d9d3f1', dark: '#7f71b8', good: '#7be3b4', 'on-good': '#0c2a1e', 'good-wash': '#1f4a4a' }, true),
   T('pocket', 'Pocket console', { ground: '#1a2110', sheet: '#262f17', ink: '#eef5d3', soft: '#b3c088', rule: '#445228', green: '#c4d94f', 'on-green': '#1d2608', 'green-wash': '#43521a', edge: '#8c9d2d', light: '#cfdc83', dark: '#87a03f', good: '#8fe39a', 'on-good': '#0f2a14', 'good-wash': '#24502f' }, true),
+  T('kyoto', 'Kyoto', { ground: '#1b1314', sheet: '#291c1d', ink: '#f8ede4', soft: '#c9b1a6', rule: '#4d3734', green: '#f0dcc0', 'on-green': '#2b1712', 'green-wash': '#55342c', edge: '#b28d68', light: '#eedfc6', dark: '#947264' }, true),
+  T('hall', 'Marble hall', { ground: '#ece9e2', sheet: '#f9f7f2', ink: '#23201b', soft: '#565145', rule: '#cbc4b5', green: '#5a4212', 'on-green': '#fff9ea', 'green-wash': '#e9dfc4', edge: '#2e2107', light: '#f5f3ee', dark: '#93a79e', good: '#1d6b3a', 'on-good': '#ffffff', 'good-wash': '#cfe6d5', red: '#9f231a', 'red-wash': '#f3d5d1', clock: '#855700', scheme: 'light', dot: '30, 40, 35' }),
 ];
 const BASE = { good: '#8ccb9c', 'on-good': '#10201a', 'good-wash': '#274233', red: '#ff9185', 'red-wash': '#4a2623', clock: '#eab755', scheme: 'dark', dot: '211, 216, 191' };
-export const PIECES = [['classic', 'Classic'], ['carved', 'Ivory and ebony'], ['modern', 'Brass and steel'], ['space', 'Cosmos'], ['robots', 'Automatons'], ['gothic', 'Gothic'], ['cats', 'Cats']];
+export const PIECES = [['classic', 'Classic'], ['carved', 'Ivory and ebony'], ['modern', 'Brass and steel'], ['space', 'Cosmos'], ['robots', 'Automatons'], ['gothic', 'Gothic'], ['samurai', 'Samurai'], ['egypt', 'Egypt'], ['deep', 'The deep'], ['cats', 'Cats']];
 export const pieceSet = id => ({ bold: 'carved', googly: 'modern' })[id] || (PIECES.some(x => x[0] === id) ? id : 'classic');   // two early sets were replaced
 const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).join(', ');
 export function cssOf(t) {
@@ -27,5 +29,5 @@ export function applyLook({ theme, pieces } = {}) {
 // A corner of the board in the theme's own colours.
 export function swatch(t) {
   const s = document.createElement('span'); s.className = 'swatch'; s.setAttribute('aria-hidden', 'true'); s.style.cssText = `--sq-light:${t.v.light};--sq-dark:${t.v.dark};--g:${t.v.ground};--a:${t.v.green}`;
-  s.dataset.theme = t.id; s.innerHTML = `<span class="mini">${floor(t.id).replace(/id="(ht|hf|hm|p1|p2)"/g, 'id="s$1"').replace(/url\(#(\w+)\)/g, 'url(#s$1)')}</span><span class="brd">` + ['q dark', '', 'n lite', '', 'p lite', ''].map(c => `<i>${c && `<b class="tk ${c}"></b>`}</i>`).join('') + '</span>'; return s;
+  s.dataset.theme = t.id; s.innerHTML = `<span class="mini">${floor(t.id).replace(/id="(ht|hf|hm|p1|p2|k1|m1|m2)"/g, 'id="s$1"').replace(/url\(#(\w+)\)/g, 'url(#s$1)')}</span><span class="brd">` + ['q dark', '', 'n lite', '', 'p lite', ''].map(c => `<i>${c && `<b class="tk ${c}"></b>`}</i>`).join('') + '</span>'; return s;
 }
