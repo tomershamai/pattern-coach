@@ -15,6 +15,8 @@ export function h(tag, props = {}, ...kids) {
 }
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const date = t => t ? new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date';
+// A button that decides something works once, however fast it is tapped.
+export const once = f => { let done = false; return (...a) => { if (done) return; done = true; return f(...a); }; };
 let toastT; export function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3500); }
 export const show = (...kids) => { main.classList.remove('solo', 'fit'); main.replaceChildren(...kids.flat(9).filter(Boolean)); };
 

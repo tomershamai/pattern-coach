@@ -3,7 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { play, uciOf, winPct, classify, threatened, NAME } from './core.js';
 import { BOTS, botMove, epd } from './bot.js';
 import { portrait } from './faces.js';
-import { h, plural, show, showFit, board, sq2, demo, fromEvent, after, talk, acts, MISSED } from './ui.js';
+import { h, plural, show, showFit, board, sq2, demo, fromEvent, after, talk, acts, MISSED, once } from './ui.js';
 
 let run = 0, B = null;                      // `run` changes whenever the screen is left, so late answers are dropped
 export const leavePlay = () => { run++; };
@@ -12,6 +12,8 @@ export async function loadBook() { return B ||= await (await fetch(new URL('../d
 const face = (b, size = 56) => portrait(b.id, size);
 // How much a move may cost before the coach steps in, by the setting "The coach steps in".
 export const LIMIT = { calm: 20, normal: 12, strict: 7 };
+// In opening practice he only stops you for blunders, about a whole piece's worth, unless you ask for more.
+export const OPEN_LIMIT = { calm: 25, normal: 14, strict: 7 };
 // The opponent chosen in Settings, or the one closest to your own games.
 // Before stopping you, look again more deeply. Answers null if the move turns out to be fine.
 export async function second(eng, fen, u, limit) {
@@ -68,7 +70,7 @@ export async function playFrom(ctx, game) {
       const r = await ref.catch(() => null); if (!r?.pv[0] || !live() || ch.fen() !== fen) return; hint++; const d = fromEvent({ fen, best: r, pattern: 'drift' }, { reveal: false }).tabs[0];
       b.set(fen, { last: last(), onMove: u => moved(fen, u), hit: hint === 1 ? [] : d.show?.hit, arrows: hint === 1 ? [[r.pv[0].slice(0, 2).repeat(2), 'green']] : [[r.pv[0], 'green']] });
       speak(hint === 1 ? `Look at your ${NAME[ch.get(r.pv[0].slice(0, 2)).type]}.` : `${d.label}. ${d.cap}.`);
-    }), btn('Take back', () => { if (P.moves.length < 2) return; ch.undo(); ch.undo(); P.moves.splice(-2); save(); yourTurn(); }), btn('Resign', () => { if (confirm('Resign this game?')) finish(`${bot.name} wins`); }));
+    }), P.moves.length > 1 && btn('Take back', () => { if (P.moves.length < 2) return; ch.undo(); ch.undo(); P.moves.splice(-2); save(); yourTurn(); }), btn('Resign', () => { if (confirm('Resign this game?')) finish(`${bot.name} wins`); }));
     const speak = (x, extra) => side.replaceChildren(P.coach || hint ? talk(x, null, { extra }) : h('p', { class: 'ask' }, x), row);
     danger ? speak('Something of yours is in danger. Do you see it?', h('button', { class: 'link', onclick: () => { b.set(fen, { last: last(), hit: danger, onMove: u => moved(fen, u) }); speak(`Your ${NAME[ch.get(danger[0]).type]} can be taken.`); } }, 'Show me')) : speak('Your move');
   }
@@ -84,7 +86,7 @@ export async function playFrom(ctx, game) {
           const ev = Object.assign(x.ev, { ply: P.moves.length }); P.events.push(ev);
           // Without a clear reason he does not interrupt; the move is kept for the look back after the game.
           if (x.tab.cap === MISSED[ev.pattern]) x.tab.say += ' Take it back and look for it.';
-          if (x.clear) return tools(demo(b, { tabs: [x.tab] }, { live: true, lead: MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern] ? x.tab.cap : `Wait. ${x.tab.label}?`, buttons: [btn('Keep it', () => commit(u)), btn('↻ Take back', () => { ev.back = true; save(); yourTurn(); }, 'main')] }));
+          if (x.clear) return tools(demo(b, { tabs: [x.tab] }, { live: true, lead: MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern] ? x.tab.cap : `Wait. ${x.tab.label}?`, buttons: [btn('Keep it', once(() => commit(u))), btn('↻ Take back', once(() => { ev.back = true; save(); yourTurn(); }), 'main')] }));
         }
       } catch { /* engine trouble: just play on without the coach */ }
       if (!live()) return;

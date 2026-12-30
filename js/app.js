@@ -16,7 +16,7 @@ import { loadLibrary, buildSession, grade, fetchLichess, trainable } from './puz
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav');
 const S = { store: null, user: '', games: [], items: [], library: [], focus: {}, set: {}, news: [], job: null, error: '', view: 'home' };
-const DEFAULTS = { classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700, partner: 'auto', strict: 'normal' };
+const DEFAULTS = { classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700, partner: 'auto', strict: 'normal', strictOpen: 'calm' };
 
 // ---------- small helpers ----------
 
@@ -286,7 +286,7 @@ function settings() {
   const foes = [['auto', auto, h('span', { class: 'who' }, h('strong', {}, 'Matched to you'), h('span', {}, 'Follows the people you meet'))], ...BOTS.map(b => [b.id, portrait(b.id, 56), h('span', { class: 'who' }, h('strong', {}, b.name), h('span', {}, b.about))])];
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Settings'),
     h('section', { class: 'set' }, h('h2', {}, 'Your opponent'), h('p', { class: 'small quiet' }, 'For opening practice, and when you play on from it. Too easy? Go down the list. Too hard? Go up.'), pick('partner', foes, 'foes', v => v === 'auto' ? 'Matched to your games.' : `${BOTS.find(b => b.id === v).name} it is.`)),
-    h('section', { class: 'set' }, h('h2', {}, 'The coach steps in'), pick('strict', [['calm', 'Big mistakes'], ['normal', 'Normal'], ['strict', 'Small slips too']], 'seg', () => 'Saved.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'For bot games and opening practice. In bot games you can switch him off in the Play tab.')),
+    h('section', { class: 'set' }, h('h2', {}, 'When the coach stops you'), h('span', { class: 'lab' }, 'In opening practice'), pick('strictOpen', [['calm', 'Blunders only'], ['normal', 'Mistakes'], ['strict', 'Small slips too']], 'seg', () => 'Saved.'), h('span', { class: 'lab', style: 'margin-top:14px' }, 'In bot games'), pick('strict', [['calm', 'Blunders only'], ['normal', 'Mistakes'], ['strict', 'Small slips too']], 'seg', () => 'Saved.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Smaller mistakes wait until the end of the round or game. You can switch him off for bot games in the Play tab.')),
     h('section', { class: 'set' }, h('h2', {}, 'Player'), h('p', {}, S.user), h('button', { disabled: !!S.job, onclick: async () => { await remember(null); S.store = null; welcome(); } }, 'Switch player'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, "Each player's progress is kept separately on this device.")),
     h('section', { class: 'set' }, h('h2', {}, 'Which games to use'), Object.entries(names).map(([k, t]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.set.classes.includes(k), disabled: !!S.job, onchange: async e => { const c = new Set(S.set.classes); e.target.checked ? c.add(k) : c.delete(k); if (!c.size) { e.target.checked = true; return toast('Keep at least one type.'); } S.set.classes = [...c]; await S.store.set('settings', S.set); toast('Saved. Get new games from the Focus tab.'); } }), t)), h('p', { class: 'small quiet' }, 'Bullet is off to start with: many mistakes there are only about speed.')),
     h('section', { class: 'set' }, h('h2', {}, 'Add games from a file'), h('p', { class: 'small quiet' }, "Use this if Chess.com can't be reached. Download your games there as a PGN file, then choose it here."), pgn, h('button', { disabled: !!S.job, onclick: () => pgn.click() }, 'Choose PGN file')),

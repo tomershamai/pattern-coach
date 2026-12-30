@@ -1,10 +1,10 @@
 // The Practice screen: the opening against someone who leaves the script, with the coach reading each move.
 import { Chess } from '../vendor/chess.js';
-import { play, winPct, NAME, seeSquare } from './core.js';
-import { h, plural, showFit, board, sq2, demo, MISSED, after, talk, acts } from './ui.js';
+import { play, winPct, classify, NAME, seeSquare } from './core.js';
+import { h, plural, showFit, board, sq2, demo, MISSED, once, after, talk, acts } from './ui.js';
 import { parseNet, guess } from './human.js';
 import { key, level, tree, met, entries, reply, tells, todo } from './practice.js';
-import { partner, LIMIT, second } from './play.js';
+import { partner, OPEN_LIMIT, second } from './play.js';
 import { BOTS, botMove } from './bot.js';
 import { portrait } from './faces.js';
 
@@ -14,13 +14,13 @@ export const loadNet = n => nets[n] ||= fetch(new URL(`../data/human-${n}.bin`, 
 const lower = s => s[0].toLowerCase() + s.slice(1), pause = ms => new Promise(r => setTimeout(r, ms));
 
 export async function practise(ctx, course, back) {
-  const { S } = ctx, eng = ctx.engine(), me = course.color, games = ctx.scoped(), lv = level(games, S.set.partner), foe = lv.pick && BOTS.find(b => b.id === lv.pick), STOP = LIMIT[S.set.strict] || 12, SOFT = Math.min(6, STOP - 2), T = tree(course), real = met(games, me);
+  const { S } = ctx, eng = ctx.engine(), me = course.color, games = ctx.scoped(), lv = level(games, S.set.partner), foe = lv.pick && BOTS.find(b => b.id === lv.pick), STOP = OPEN_LIMIT[S.set.strictOpen] || 25, strict = S.set.strictOpen === 'strict', T = tree(course), real = met(games, me);
   const all = (await S.store.get('practice')) || {}, rec = { n: 0, clean: 0, seen: {}, ...all[course.id] }, guided = rec.n < 2;
   // Which start: the ones you meet most in your own games come up more often.
   const starts = entries(course), weight = starts.map(s => 1 + 3 * games.filter(g => g.color === me && firstMoves(g, s.length) === s.join(' ')).length / Math.max(1, games.length));
   let r = Math.random() * weight.reduce((a, b) => a + b, 0), si = 0; while (si < starts.length - 1 && (r -= weight[si]) > 0) si++;
   const start = line(starts[si]), stay = Math.floor(Math.random() * 3);          // replies they still play by the book after the opening is on the board
-  const ch = new Chess(), moves = [], events = [], b = board(ch.fen(), { color: me, live: true }), side = h('div', { class: 'under' });
+  const ch = new Chess(), moves = [], events = [], small = [], b = board(ch.fen(), { color: me, live: true }), side = h('div', { class: 'under' });
   let booked = 0, off = null, mineAfter = 0, ref = null, prev = null, net = null;
   const on = () => b.el.isConnected, last = () => moves.length ? sq2(moves.at(-1)) : undefined, said = (...x) => side.replaceChildren(...x.filter(Boolean));
   const btn = (t, f, c) => h('button', { onclick: f, class: c }, t), inStart = () => moves.length < start.length;
@@ -91,7 +91,9 @@ export async function practise(ctx, course, back) {
     const why = tells(fen, u, true), does = why.slow ? '' : why.text;
     // Without help beforehand, their move is explained afterwards.
     const theirs = !guided && x && !x.scripted && x.t.text && !(x.t.slow && x.cost < 3) ? ` About their ${x.san}: ${lower(x.t.text)}` : '';
-    if (loss >= SOFT) said(talk(`${san} is playable`, `${bestSan} was stronger.${theirs}`));
+    // Smaller mistakes are kept for the end of the round instead of being pointed out move by move.
+    if (loss >= 12) small.push({ fen, uci: u, ply: moves.length, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: rep.score, pv: rep.pv }, ...classify(fen, u, best, rep) });
+    if (loss >= 6) said(strict ? talk(`${san} is playable`, `${bestSan} was stronger.${theirs}`) : talk(san, `${does}${theirs}`.trim() || null));
     else said(talk(x?.cost >= 8 && loss < 3 ? `${san}. You used it` : book.length ? `${san} is fine too` : `${san}. Good`, `${does || 'It gives nothing away.'}${book.length ? ` Your line plays ${book[0].san}.` : ''}${theirs}`, { tone: 'good' }));
     commit(u);
   }
@@ -99,7 +101,7 @@ export async function practise(ctx, course, back) {
   function stop(fen, { ev, d, tab }) {
     ev.ply = moves.length; if (!events.some(e => e.fen === fen)) events.push(ev); let go = ev.best.pv[0]; prev = null; const good = d.tabs.filter(t => t.kind === 'good');
     said(demo(b, { tabs: [tab] }, { live: true, lead: tab.cap === MISSED[ev.pattern] ? tab.cap : `Wait. ${tab.label}?`, quest: `Find something better than ${tab.label}`, hidden: { ...d, tabs: good }, explore: { fen, best: ev.best, last: last(), engine: () => eng },
-      onFound: v => { go = v; }, buttons: [btn('Carry on', () => { b.set(after(fen, go), { last: sq2(go) }); said(talk(play(new Chess(fen), go).san, tells(fen, go, true).text || null, { tone: 'good' })); commit(go); }, 'main')] }));
+      onFound: v => { go = v; }, buttons: [btn('Carry on', once(() => { b.set(after(fen, go), { last: sq2(go) }); said(talk(play(new Chess(fen), go).san, tells(fen, go, true).text || null, { tone: 'good' })); commit(go); }), 'main')] }));
   }
   function commit(u) { play(ch, u); moves.push(u); if (off) mineAfter++; if (over()) return; if (mineAfter >= AFTER || moves.length >= 30) return setTimeout(() => on() && finish(), 1300); theirs(); }
   function over() { if (!ch.isGameOver()) return false; finish(); return true; }
@@ -112,8 +114,8 @@ export async function practise(ctx, course, back) {
     all[course.id] = rec; await S.store.set('practice', all); if (!on()) return;
     const stand = mate ? (won ? 'You won by checkmate.' : 'They checkmated you.') : win === null ? '' : win >= 62 ? 'You come out better.' : win >= 38 ? 'You come out about level.' : 'You come out worse, so look at what went wrong.';
     b.set(ch.fen(), { last: last() });
-    said(talk(events.length ? plural(events.length, 'slip') : won ? 'Checkmate!' : 'No slips', `${off ? `They left your line with ${off.san} on move ${off.n}. ` : ''}${stand}`, { tone: events.length ? '' : 'good', small: events.length ? 'This reply is more likely to come up again.' : 'Next time they will try something else.' }),
-      acts(events.length ? btn('See why', () => ctx.review({ opponent: course.name, color: me, analysis: { events }, back })) : null, mate ? null : btn('Play on', () => ctx.playFrom({ bot: partner(ctx).id, color: me, coach: true, moves, events: [] })), btn('Again', () => practise(ctx, course, back), 'main')));
+    said(talk(events.length ? plural(events.length, 'blunder') : won ? 'Checkmate!' : 'No blunders', `${off ? `They left your line with ${off.san} on move ${off.n}. ` : ''}${stand}`, { tone: events.length ? '' : 'good', small: small.length ? `${plural(small.length, 'smaller mistake')} to look at, if you like.` : events.length ? 'This reply is more likely to come up again.' : 'Next time they will try something else.' }),
+      acts(events.length + small.length ? btn('See why', () => ctx.review({ opponent: course.name, color: me, analysis: { events: [...events, ...small].sort((x, y) => x.ply - y.ply) }, back })) : null, mate ? null : btn('Play on', () => ctx.playFrom({ bot: partner(ctx).id, color: me, coach: true, moves, events: [] })), btn('Again', () => practise(ctx, course, back), 'main')));
   }
   me === 'w' ? yours(null) : (said(talk('They start', guided ? 'They will leave your line at some point. I help you read it.' : 'Play your opening.')), theirs());
 }

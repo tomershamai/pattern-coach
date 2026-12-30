@@ -132,6 +132,7 @@ main.fit { height: 100vh; height: 100dvh; display: flex; flex-direction: column;
 .fit .dots, .fit .opp { grid-area: bar; margin-bottom: 8px; } .fit .talk, .fit .under > p, .fit .err { grid-area: coach; margin: 0 0 10px; min-height: 0; }
 .fit .talk { align-items: stretch; } .fit .bubble { overflow-y: auto; }
 .fit .board { grid-area: board; justify-self: center; width: min(100%, calc(100dvh - var(--top) - var(--nav) - var(--rest) + 70px)); min-width: 240px; }
+.fit .tabs { flex-wrap: nowrap; gap: 6px; } .fit .tabs button { flex: 1 1 0; min-width: 0; padding: 6px 4px; white-space: nowrap; } .fit .tabs:has(button:nth-child(3)) button { font-size: .92rem; }
 .fit .meta { grid-area: note; margin: 5px 0 0; } .fit .tabs { grid-area: tabs; align-self: end; margin: 0; } .fit .acts { grid-area: acts; align-self: end; margin: 0; }
 /* the same order in the example on the Focus screen */
 .stack { display: flex; flex-direction: column; } .stack .under, .stack .demo { display: contents; } .stack .talk { order: -1; margin-bottom: 10px; } .stack .tabs { margin-top: 10px; }
@@ -150,3 +151,14 @@ main.fit { height: 100vh; height: 100dvh; display: flex; flex-direction: column;
 #nav .wideonly { display: none; } @media (min-width: 900px) { #nav .wideonly { display: block; } .head .gear { display: none; } .foes { grid-template-columns: 1fr 1fr; } .foes button:first-child { grid-column: 1 / -1; } }
 /* a line that was not played */
 .board.whatif { outline: 3px dashed var(--clock); outline-offset: 2px; } .board.whatif piece { opacity: .82; }
+/* phone held sideways: board on the left, coach and buttons on the right */
+@media (max-height: 520px) and (min-width: 560px) {
+  main.fit { padding-top: calc(env(safe-area-inset-top) + 6px); padding-bottom: calc(var(--nav) + 6px); } main.fit .top { max-width: none; }
+  :root { --nav: calc(48px + env(safe-area-inset-bottom)); --bar: 0px; } #nav button { min-height: 44px; padding: 4px 2px; }
+  .fit .split { max-width: none; column-gap: 16px; grid-template: "board bar" auto "board coach" minmax(0, 1fr) "board note" auto "board tabs" auto "board acts" auto / auto minmax(0, 1fr); }
+  .fit .board { width: calc(100dvh - var(--nav) - 14px - env(safe-area-inset-top)); min-width: 0; } .fit:has(> .top) .board { width: calc(100dvh - var(--nav) - 62px - env(safe-area-inset-top)); }
+  main.fit { max-width: none; padding-inline: calc(16px + env(safe-area-inset-left)) calc(16px + env(safe-area-inset-right)); }
+  .fit .tabs button { white-space: nowrap; min-width: 0; } .fit .acts { gap: 6px; } .fit .acts button { padding-inline: 4px; font-size: .95rem; min-width: 0; } .fit .acts button.ic { flex-basis: 40px; }
+  .fit .dots { align-self: center; width: 100%; } .fit .acts, .fit .tabs { margin-top: 6px; } .fit .acts button { min-height: 44px; }
+}
+@media (max-height: 520px) and (min-width: 900px) { :root { --nav: 6px; } #nav { padding: 8px 0; overflow-y: auto; } #nav button { min-height: 44px; } }
