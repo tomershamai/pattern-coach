@@ -116,6 +116,37 @@ function whatChanged(ev, target, who) {
 const play2 = (f, u) => { const c = new Chess(f); play(c, u); return c; };
 const who = me => c => (c === me ? 'your' : 'their');
 
+// Nothing with a name happens, but the line still costs something: say what, move by move.
+export function outcome(fen, pv, took) {                                        // took: what your own move captured
+  const c = new Chess(fen), them = c.turn(), sans = [], got = [], lost = []; let bal = took ? VAL[took] : 0; if (took) got.push([0, took]); const run = [bal];
+  for (const u of pv.slice(0, 8)) { let m; try { m = play(c, u); } catch { break; } sans.push(m.san); const v = (m.captured ? VAL[m.captured] : 0) + (m.promotion ? 8 : 0); bal += m.color === them ? -v : v; run.push(bal); if (m.captured) (m.color === them ? lost : got).push([sans.length, m.captured]); }
+  // The last capture of theirs after which you never recover inside the line.
+  const end = Math.max(...run.slice(-2)); let at = 0; if (end <= -1) for (let i = 1; i < run.length; i++) if (run[i] <= -1 && run[i] < run[i - 1] && i % 2 === 1 && run.slice(i).every(x => x <= -1)) { at = i; break; }
+  if (at) {
+    while (at + 1 < run.length && run[at + 1] !== run[at]) at++;                    // let the trades on the way finish
+    const L = lost.filter(x => x[0] <= at).map(x => x[1]), G = got.filter(x => x[0] <= at).map(x => x[1]); for (const g of [...G]) { const i = L.indexOf(g); if (i >= 0) { L.splice(i, 1); G.splice(G.indexOf(g), 1); } }
+    if (L.length && run[at] <= -1) { const nm = a => { const n = {}; a.forEach(x => n[x] = (n[x] || 0) + 1); return list(Object.entries(n).map(([k, v]) => v > 1 ? `${v} ${NAME[k]}s` : `a ${NAME[k]}`)); };
+      return { text: `It goes ${sans.slice(0, at).join(' ')}. ${G.length ? `You lost ${nm(L)} for ${nm(G)}.` : `That costs you ${nm(L)}.`}`, cue: null, show: { step: at - 1 - (at - 1) % 2, short: G.length ? 'A bad deal in the end' : `Costs ${nm(L)}`, hit: [], arrows: [] } }; }
+  }
+  const checks = sans.filter((s, i) => i % 2 === 0 && /[+#]/.test(s));
+  if (checks.length >= 2 && /[+#]/.test(sans[0])) return { text: `They keep giving check: ${list(checks.slice(0, 3))}. You have to answer each one.`, cue: null, show: { step: 0, short: 'Check after check', hit: [pieces(new Chess(fen), other(them)).find(p => p.type === 'k').square], arrows: [pv[0]] } };
+  return null;
+}
+// Their check allows one to four replies; the others lose on the spot, and the best one drops material.
+export function forced(fen, pv) {
+  const c = new Chess(fen), chk = play(c, pv[0]), me = c.turn(); if (!c.inCheck() || !pv[1] || !pv[2]) return null;
+  const legal = c.moves({ verbose: true }).filter(m => !m.promotion || m.promotion === 'q'); if (legal.length > 4) return null;
+  const at = c.fen(), main = play(c, pv[1]), won = play(new Chess(c.fen()), pv[2]), gain = won.captured ? gainOf(c, pv[2]) : 0; if (gain < 2) return null;
+  const why = [];
+  for (const m of legal) {
+    if (uciOf(m) === pv[1]) continue; const d = new Chess(at); play(d, uciOf(m));
+    const mate = d.moves({ verbose: true }).find(x => x.san.endsWith('#')); if (mate) { why.push(`${m.san} runs into ${mate.san.replace('#', '')} checkmate`); continue; }
+    const hit = d.moves({ verbose: true }).filter(x => x.captured && gainOf(d, uciOf(x)) >= gain)[0]; if (!hit) return null; why.push(`${m.san} loses the ${NAME[hit.captured]} to ${hit.san}`);
+  }
+  const only = why.length ? `${list(why)}, and ${main.san} loses the ${NAME[won.captured]} to ${won.san}.` : `${main.san} is the only legal move, and then ${won.san} wins the ${NAME[won.captured]}.`;
+  return { text: `${chk.san} is check and leaves you ${legal.length === 1 ? 'one move' : `only ${legal.length} moves`}. ${only}`, cue: 'chase', show: { step: 2, pre: true, short: legal.length === 1 ? 'You have only one move' : 'Every reply loses', hit: [won.to], arrows: [uciOf(won)] } };
+}
+
 // Why the played move fails.
 export function whyBad(ev) {
   const b = new Chess(ev.fen), me = b.turn(), w = who(me), a = new Chess(ev.fen), m = play(a, ev.uci), r = ev.reply.pv[0]; if (!r) return null;
@@ -130,6 +161,8 @@ export function whyBad(ev) {
   if (ev.pattern === 'passed_pawn') return { text: 'Once a passed pawn gets near the end, one piece has to stand guard full time, and that often decides the game.', cue: 'promo', show: { step: 0, short: 'Their pawn runs', hit: [r.slice(2, 4)], arrows: [r.slice(0, 4)] } };
   if (ev.why === 'chased') return { text: `A pawn attacking a ${NAME[ev.piece]} usually wins time: you have to move it again while they improve their position.`, cue: 'chase', show: { step: 0, short: `The pawn hits your ${NAME[ev.piece]}`, hit: pieces(play2(a.fen(), r), me).filter(p => 'nbrq'.includes(p.type) && play2(a.fen(), r).attackers(p.square, other(me)).includes(r.slice(2, 4))).map(p => p.square), arrows: [r.slice(0, 4)] } };
   if (ev.pattern === 'lost_pawn' && rm.captured === 'p') { const c = whatChanged(ev, rm.to, w), l = whyLoose(a, r, w); if (!idea || idea.step === 0) return { text: [c, `The pawn on ${rm.to} falls because ${l.text}.`].filter(Boolean).join(' '), cue: l.cue, show: { step: 0, pre: true, short: l.short, hit: [rm.to], arrows: l.all ? l.all.map(q => q + rm.to) : [r.slice(0, 4)] } }; }
+  // A check that leaves almost no replies: say what is wrong with each of them.
+  const f = forced(a.fen(), ev.reply.pv); if (f && (!idea || idea.step > 0)) return f;
   // Pawns that hit the same piece twice in a row.
   if (!idea) {
     const l = new Chess(a.fen()), mv = []; for (const u of ev.reply.pv.slice(0, 3)) { try { mv.push(play(l, u)); } catch { break; } }
@@ -140,7 +173,7 @@ export function whyBad(ev) {
     const falls = idea.step === 0 && rm.captured ? rm.to : ev.reply.pv[2]?.slice(2, 4), c = falls && whatChanged(ev, falls, w);
     return { text: [c, idea.text].filter(Boolean).join(' '), cue: idea.cue, show: idea };
   }
-  return null;
+  return outcome(a.fen(), ev.reply.pv, m.captured);
 }
 
 // What the better move does. Up to two reasons, strongest first.

@@ -21,7 +21,7 @@ export async function practise(ctx, course, back) {
   let r = Math.random() * weight.reduce((a, b) => a + b, 0), si = 0; while (si < starts.length - 1 && (r -= weight[si]) > 0) si++;
   const start = line(starts[si]), stay = Math.floor(Math.random() * 3);          // replies they still play by the book after the opening is on the board
   const ch = new Chess(), moves = [], events = [], small = [], b = board(ch.fen(), { color: me, live: true }), side = h('div', { class: 'under' });
-  let booked = 0, off = null, mineAfter = 0, ref = null, prev = null, net = null;
+  let helped = false, noted = false, booked = 0, off = null, mineAfter = 0, ref = null, prev = null, net = null;
   const on = () => b.el.isConnected, last = () => moves.length ? sq2(moves.at(-1)) : undefined, said = (...x) => side.replaceChildren(...x.filter(Boolean));
   const btn = (t, f, c) => h('button', { onclick: f, class: c }, t), inStart = () => moves.length < start.length;
   showFit(h('div', { class: 'top' }, h('button', { class: 'link', onclick: back }, 'Back'), h('span', { class: 'mid' }, course.name), foe ? h('span', { class: 'vs small', title: foe.name }, portrait(foe.id, 28), foe.name) : h('span', { class: 'quiet small' }, lv.rating ? `Plays like ${lv.rating}` : '')), h('div', { class: 'split' }, h('div', { class: 'left' }, b.el), side));
@@ -67,7 +67,7 @@ export async function practise(ctx, course, back) {
     const put = (o = {}) => b.set(fen, { last: last(), onMove: u => moved(fen, u, x), ...o });
     const [head, body] = x ? read(x) : [rec.n ? 'Same opening, new opponent' : 'Now against a real style', guided ? `They will leave your line at some point. Start with ${starts[si][0]}.` : 'Play your opening.'];
     const row = acts(btn('Hint', async () => {
-      const r = await ref.catch(() => null); if (!r?.pv[0] || !on() || ch.fen() !== fen) return; hint++;
+      const r = await ref.catch(() => null); if (!r?.pv[0] || !on() || ch.fen() !== fen) return; hint++; helped = true;
       const book = inStart() ? start[moves.length] : (T.get(key(fen)) || []).find(s => s.mine)?.uci, u = book || r.pv[0], piece = NAME[ch.get(u.slice(0, 2)).type];
       put({ arrows: [[hint === 1 ? u.slice(0, 2).repeat(2) : u, 'green']] });
       side.querySelector('.talk').replaceWith(hint === 1 ? talk(`Look at your ${piece}`, body) : talk(play(new Chess(fen), u).san, tells(fen, u, true).text || 'The strongest move here.'));
@@ -98,8 +98,14 @@ export async function practise(ctx, course, back) {
     commit(u);
   }
   // A costly move: see why it fails, then find something better and carry on from there.
+  // Saved as soon as something goes wrong, so leaving the round does not erase it.
+  async function record(end) {
+    if (!noted) { rec.n++; noted = true; } if (end && !events.length && !helped) rec.clean++;
+    if (off) { const v = events.length ? 'bad' : helped ? null : 'ok'; if (v) { delete rec.seen[off.k]; rec.seen[off.k] = v; } const ks = Object.keys(rec.seen); if (ks.length > 200) delete rec.seen[ks[0]]; }
+    all[course.id] = rec; await S.store.set('practice', all);
+  }
   function stop(fen, { ev, d, tab }) {
-    ev.ply = moves.length; if (!events.some(e => e.fen === fen)) events.push(ev); let go = ev.best.pv[0]; prev = null; const good = d.tabs.filter(t => t.kind === 'good');
+    ev.ply = moves.length; if (!events.some(e => e.fen === fen)) events.push(ev); record(false); let go = ev.best.pv[0]; prev = null; const good = d.tabs.filter(t => t.kind === 'good');
     said(demo(b, { tabs: [tab] }, { live: true, lead: tab.cap === MISSED[ev.pattern] ? tab.cap : `Wait. ${tab.label}?`, quest: `Find something better than ${tab.label}`, hidden: { ...d, tabs: good }, explore: { fen, best: ev.best, last: last(), engine: () => eng },
       onFound: v => { go = v; }, buttons: [btn('Carry on', once(() => { b.set(after(fen, go), { last: sq2(go) }); said(talk(play(new Chess(fen), go).san, tells(fen, go, true).text || null, { tone: 'good' })); commit(go); }), 'main')] }));
   }
@@ -110,11 +116,10 @@ export async function practise(ctx, course, back) {
   async function finish() {
     const mate = ch.isCheckmate(), won = mate && ch.turn() !== me; let win = null;
     if (!ch.isGameOver()) { const r = await eng.eval(ch.fen(), 80000, true).catch(() => null); if (r) win = ch.turn() === me ? winPct(r.score) : 100 - winPct(r.score); }
-    rec.n++; if (!events.length) rec.clean++; if (off) { rec.seen[off.k] = events.length ? 'bad' : 'ok'; const ks = Object.keys(rec.seen); if (ks.length > 200) delete rec.seen[ks[0]]; }
-    all[course.id] = rec; await S.store.set('practice', all); if (!on()) return;
+await record(true); if (!on()) return;
     const stand = mate ? (won ? 'You won by checkmate.' : 'They checkmated you.') : win === null ? '' : win >= 62 ? 'You come out better.' : win >= 38 ? 'You come out about level.' : 'You come out worse, so look at what went wrong.';
     b.set(ch.fen(), { last: last() });
-    said(talk(events.length ? plural(events.length, 'blunder') : won ? 'Checkmate!' : 'No blunders', `${off ? `They left your line with ${off.san} on move ${off.n}. ` : ''}${stand}`, { tone: events.length ? '' : 'good', small: small.length ? `${plural(small.length, 'smaller mistake')} to look at, if you like.` : events.length ? 'This reply is more likely to come up again.' : 'Next time they will try something else.' }),
+    said(talk(events.length ? plural(events.length, 'blunder') : won ? 'Checkmate!' : helped ? 'No blunders, with some help' : 'No blunders', `${off ? `They left your line with ${off.san} on move ${off.n}. ` : ''}${stand}`, { tone: events.length ? '' : 'good', small: small.length ? `${plural(small.length, 'smaller mistake')} to look at, if you like.` : events.length ? 'This reply is more likely to come up again.' : 'Next time they will try something else.' }),
       acts(events.length + small.length ? btn('See why', () => ctx.review({ opponent: course.name, color: me, analysis: { events: [...events, ...small].sort((x, y) => x.ply - y.ply) }, back })) : null, mate ? null : btn('Play on', () => ctx.playFrom({ bot: partner(ctx).id, color: me, coach: true, moves, events: [] })), btn('Again', () => practise(ctx, course, back), 'main')));
   }
   me === 'w' ? yours(null) : (said(talk('They start', guided ? 'They will leave your line at some point. I help you read it.' : 'Play your opening.')), theirs());

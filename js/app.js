@@ -262,7 +262,7 @@ function question(q, i, n, res, pattern, next) {
     const intro = () => {
       const x = q.ev, missed = MISSED[x.pattern];
       const tab = missed ? lineTab('bad', played, q.fen, [q.uci], { step: 0, pre: true, short: missed }) : learn.tabs[0];
-      out.replaceChildren(demo(b, { tabs: [{ ...tab, say: missed ? 'It was there for one move. Can you find it?' : tab.say, cue: !missed && learn.cueFor === 'bad' ? learn.cue : null }] }, { lead: `You played ${played} against ${q.game.opponent}`, buttons: [h('button', { class: 'main', onclick: () => ask(true) }, 'Find better')] }));
+      out.replaceChildren(demo(b, { tabs: [{ ...tab, say: missed ? 'It was there for one move. Can you find it?' : tab.say, cue: !missed && learn.cueFor === 'bad' ? learn.cue : null }] }, { lead: `You played ${played} against ${q.game.opponent}`, explore: { fen: q.fen, best: x.best, engine }, only: true, buttons: [h('button', { class: 'main', onclick: () => ask(true) }, 'Find better')] }));
     };
     q.ev && !S.items.some(x => x.id === q.id) ? intro() : ask(!!q.ev);
   }

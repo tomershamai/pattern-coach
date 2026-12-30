@@ -52,10 +52,10 @@ export async function playFrom(ctx, game) {
   const tools = (...x) => side.replaceChildren(...x.flat().filter(Boolean));
   const btn = (t, f, c) => h('button', { onclick: f, class: c }, t);
 
-  function finish(text) {
+  function finish(text, resigned) {
     S.store.set('play', null); b.set(ch.fen(), { last: last() });
     const ev = P.events, kept = ev.filter(e => !e.back).length;
-    tools(talk(text, ev.length ? `I counted ${plural(ev.length, 'costly move')}${ev.length > kept ? `, ${ev.length - kept} taken back` : ''}.` : P.coach ? 'No costly moves. Well played.' : 'Turn me on next time and I will point out your costly moves.', { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
+    tools(talk(text, ev.length ? `I counted ${plural(ev.length, 'costly move')}${ev.length > kept ? `, ${ev.length - kept} taken back` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Ready for another?' : P.coach ? 'No costly moves. Well played.' : 'Turn me on next time and I will point out your costly moves.', { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
       acts( ev.length ? btn('See them', () => ctx.review({ opponent: bot.name, color: me, analysis: { events: ev }, back: () => ctx.go('play') }), 'main') : null, btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, moves: [], events: [] })), btn('Other bots', () => ctx.go('play'))));
   }
   function over() {
@@ -70,7 +70,7 @@ export async function playFrom(ctx, game) {
       const r = await ref.catch(() => null); if (!r?.pv[0] || !live() || ch.fen() !== fen) return; hint++; const d = fromEvent({ fen, best: r, pattern: 'drift' }, { reveal: false }).tabs[0];
       b.set(fen, { last: last(), onMove: u => moved(fen, u), hit: hint === 1 ? [] : d.show?.hit, arrows: hint === 1 ? [[r.pv[0].slice(0, 2).repeat(2), 'green']] : [[r.pv[0], 'green']] });
       speak(hint === 1 ? `Look at your ${NAME[ch.get(r.pv[0].slice(0, 2)).type]}.` : `${d.label}. ${d.cap}.`);
-    }), P.moves.length > 1 && btn('Take back', () => { if (P.moves.length < 2) return; ch.undo(); ch.undo(); P.moves.splice(-2); save(); yourTurn(); }), btn('Resign', () => { if (confirm('Resign this game?')) finish(`${bot.name} wins`); }));
+    }), P.moves.length > 1 && btn('Take back', () => { if (P.moves.length < 2) return; ch.undo(); ch.undo(); P.moves.splice(-2); save(); yourTurn(); }), btn('Resign', () => { if (confirm('Resign this game?')) finish(`${bot.name} wins`, true); }));
     const speak = (x, extra) => side.replaceChildren(P.coach || hint ? talk(x, null, { extra }) : h('p', { class: 'ask' }, x), row);
     danger ? speak('Something of yours is in danger. Do you see it?', h('button', { class: 'link', onclick: () => { b.set(fen, { last: last(), hit: danger, onMove: u => moved(fen, u) }); speak(`Your ${NAME[ch.get(danger[0]).type]} can be taken.`); } }, 'Show me')) : speak('Your move');
   }
@@ -86,7 +86,7 @@ export async function playFrom(ctx, game) {
           const ev = Object.assign(x.ev, { ply: P.moves.length }); P.events.push(ev);
           // Without a clear reason he does not interrupt; the move is kept for the look back after the game.
           if (x.tab.cap === MISSED[ev.pattern]) x.tab.say += ' Take it back and look for it.';
-          if (x.clear) return tools(demo(b, { tabs: [x.tab] }, { live: true, lead: MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern] ? x.tab.cap : `Wait. ${x.tab.label}?`, buttons: [btn('Keep it', once(() => commit(u))), btn('↻ Take back', once(() => { ev.back = true; save(); yourTurn(); }), 'main')] }));
+          if (x.clear) return tools(demo(b, { tabs: [x.tab] }, { live: true, explore: { fen, best: ev.best, engine: () => eng }, lead: MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern] ? x.tab.cap : `Wait. ${x.tab.label}?`, buttons: [btn('Keep it', once(() => commit(u))), btn('↻ Take back', once(() => { ev.back = true; save(); yourTurn(); }), 'main')] }));
         }
       } catch { /* engine trouble: just play on without the coach */ }
       if (!live()) return;

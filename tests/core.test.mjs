@@ -160,3 +160,10 @@ test('ideas: a free queen is called that, and chasing pawns are named (reported 
   const b = lesson({ fen: 'r2qkb1r/p3pppp/2p2n2/3p4/3P2bP/2N5/PPPQ1PP1/R1B1K1NR b KQkq - 0 9', uci: 'e7e6', pattern: 'lost_pawn', why: 'later', best: { score: { cp: 101 }, pv: ['h7h5'] }, reply: { score: { cp: 156 }, pv: ['f2f3', 'g4h5', 'g2g4', 'f6g4', 'f3g4', 'h5g4'] } });
   assert.match(b.bad, /pawns chase your bishop: f3, and after Bh5 comes g4/);
 });
+test('ideas: forced replies are explained one by one (reported position)', () => {
+  const l = lesson({ fen: '5r2/5p2/R5p1/1p1kp3/r7/2P4P/PP4P1/3R2K1 b - - 0 1', uci: 'd5c5', pattern: 'walked_into_tactic', lost: 3, best: { score: { cp: -132 }, pv: ['d5e4'] }, reply: { score: { cp: 803 }, pv: ['b2b4', 'a4b4', 'c3b4', 'c5b4'] } });
+  assert.equal(l.bad, 'b4+ is check and leaves you only 2 moves. Kc4 runs into Rc6 checkmate, and Rxb4 loses the rook to cxb4+.');
+});
+test('library: every "not safe" puzzle comes with a reason', () => {
+  const L = JSON.parse(fs.readFileSync(new URL('../data/puzzles.json', import.meta.url))); for (const q of L) if (q.kind === 'safe' && !q.calm) assert.ok(lesson(q).bad, q.id);
+});
