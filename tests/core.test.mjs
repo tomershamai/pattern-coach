@@ -154,3 +154,9 @@ test('every opponent has a practice level and a portrait', () => {
   for (const b of BOTS) { assert.ok(CAST[b.id], b.id); assert.deepEqual([level([], b.id).net, level([], b.id).pick], [CAST[b.id][0], b.id]); }
   assert.equal(level([], 'auto').pick, undefined); globalThis.document = { createElement: () => ({ setAttribute() {} }) }; for (const b of BOTS) assert.match(portrait(b.id).innerHTML, /<path/); delete globalThis.document;
 });
+test('ideas: a free queen is called that, and chasing pawns are named (reported positions)', () => {
+  const a = lesson({ fen: 'rn2k2r/pppbbppp/3q4/1B1pP3/3Pn3/2N2N2/PPP3PP/R1BQK2R w KQkq - 0 9', uci: 'd1d3', pattern: 'missed_capture', best: { score: { cp: 962 }, pv: ['e5d6', 'e7d6', 'b5d7', 'b8d7'] }, reply: { score: { cp: -97 }, pv: ['d6b4', 'b5d7', 'b8d7'] } });
+  assert.match(a.good, /^exd6 wins the queen on d6/); assert.equal(a.bad, null);
+  const b = lesson({ fen: 'r2qkb1r/p3pppp/2p2n2/3p4/3P2bP/2N5/PPPQ1PP1/R1B1K1NR b KQkq - 0 9', uci: 'e7e6', pattern: 'lost_pawn', why: 'later', best: { score: { cp: 101 }, pv: ['h7h5'] }, reply: { score: { cp: 156 }, pv: ['f2f3', 'g4h5', 'g2g4', 'f6g4', 'f3g4', 'h5g4'] } });
+  assert.match(b.bad, /pawns chase your bishop: f3, and after Bh5 comes g4/);
+});

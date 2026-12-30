@@ -66,6 +66,8 @@ function scan(fen, pv, who) {
   for (const u of pv) { try { mv.push(play(ch, u)); at.push(ch.fen()); } catch { break; } }
   for (let i = 0; i < mv.length; i += 2) if (mv[i].san.endsWith('#')) { const x = mateIdea(at[i], uciOf(mv[i]), who); if (x) return { ...x, step: i }; }
   const takes = (i, s) => mv[i] && mv[i].captured && mv[i].to === s;
+  const first = mv[0], B0 = new Chess(fen);
+  if (first?.captured && VAL[first.captured] >= 3 && gainOf(B0, uciOf(first)) >= Math.max(3, VAL[mv[2]?.captured] || 0)) { const w = whyLoose(B0, uciOf(first), who); return { cue: w.cue, step: 0, pre: true, text: `${first.san} wins the ${NAME[first.captured]} on ${first.to}: ${w.text}.`, short: w.short, hit: [first.to], arrows: w.all ? w.all.map(q => q + first.to) : [first.from + first.to] }; }
   for (let i = 0; i < Math.min(mv.length, 5); i += 2) {
     const m = mv[i], b = new Chess(at[i]), a = new Chess(at[i + 1]), me = NAME[a.get(m.to).type], P = who(S), T = who(O), next = mv[i + 2], ans = mv[i + 1];
     const nm = p => `${NAME[p.type]} on ${p.square}`;
@@ -128,6 +130,12 @@ export function whyBad(ev) {
   if (ev.pattern === 'passed_pawn') return { text: 'Once a passed pawn gets near the end, one piece has to stand guard full time, and that often decides the game.', cue: 'promo', show: { step: 0, short: 'Their pawn runs', hit: [r.slice(2, 4)], arrows: [r.slice(0, 4)] } };
   if (ev.why === 'chased') return { text: `A pawn attacking a ${NAME[ev.piece]} usually wins time: you have to move it again while they improve their position.`, cue: 'chase', show: { step: 0, short: `The pawn hits your ${NAME[ev.piece]}`, hit: pieces(play2(a.fen(), r), me).filter(p => 'nbrq'.includes(p.type) && play2(a.fen(), r).attackers(p.square, other(me)).includes(r.slice(2, 4))).map(p => p.square), arrows: [r.slice(0, 4)] } };
   if (ev.pattern === 'lost_pawn' && rm.captured === 'p') { const c = whatChanged(ev, rm.to, w), l = whyLoose(a, r, w); if (!idea || idea.step === 0) return { text: [c, `The pawn on ${rm.to} falls because ${l.text}.`].filter(Boolean).join(' '), cue: l.cue, show: { step: 0, pre: true, short: l.short, hit: [rm.to], arrows: l.all ? l.all.map(q => q + rm.to) : [r.slice(0, 4)] } }; }
+  // Pawns that hit the same piece twice in a row.
+  if (!idea) {
+    const l = new Chess(a.fen()), mv = []; for (const u of ev.reply.pv.slice(0, 3)) { try { mv.push(play(l, u)); } catch { break; } }
+    const [p1, away, p2] = mv, hits = (m, s) => m && m.piece === 'p' && !m.captured && Math.abs(m.to.charCodeAt(0) - s.charCodeAt(0)) === 1 && +s[1] - +m.to[1] === (m.color === 'w' ? 1 : -1);
+    if (away && 'nbrq'.includes(away.piece) && hits(p1, away.from) && hits(p2, away.to)) return { text: `Their pawns chase your ${NAME[away.piece]}: ${p1.san}, and after ${away.san} comes ${p2.san}. Each hit wins them time.`, cue: 'chase', show: { step: 0, short: `Your ${NAME[away.piece]} gets chased`, hit: [away.from], arrows: [uciOf(p1)] } };
+  }
   if (idea) {
     const falls = idea.step === 0 && rm.captured ? rm.to : ev.reply.pv[2]?.slice(2, 4), c = falls && whatChanged(ev, falls, w);
     return { text: [c, idea.text].filter(Boolean).join(' '), cue: idea.cue, show: idea };

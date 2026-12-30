@@ -1,7 +1,7 @@
 import { Chess } from '../vendor/chess.js';
 import { PATTERNS, NAME, explain, play, sanLine, resort, RULES_VERSION, uciOf, winPct, threatened, seeSquare, flipTurn } from './core.js';
 import { lessonLine, lessonThreat } from './ideas.js';
-import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts } from './ui.js';
+import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts, MISSED } from './ui.js';
 import { recall, remember, report } from './remember.js';
 import { playHome, playFrom, leavePlay, closest } from './play.js';
 import { BOTS } from './bot.js';
@@ -260,7 +260,7 @@ function question(q, i, n, res, pattern, next) {
     };
     // First visit to one of your own mistakes: see what went wrong, then solve it. Later visits ask straight away.
     const intro = () => {
-      const x = q.ev, missed = { missed_capture: 'You missed a free piece', missed_tactic: 'You missed a tactic', missed_mate: 'You missed checkmate', wrong_capture: 'There was a better capture', endgame: 'Too passive' }[x.pattern];
+      const x = q.ev, missed = MISSED[x.pattern];
       const tab = missed ? lineTab('bad', played, q.fen, [q.uci], { step: 0, pre: true, short: missed }) : learn.tabs[0];
       out.replaceChildren(demo(b, { tabs: [{ ...tab, say: missed ? 'It was there for one move. Can you find it?' : tab.say, cue: !missed && learn.cueFor === 'bad' ? learn.cue : null }] }, { lead: `You played ${played} against ${q.game.opponent}`, buttons: [h('button', { class: 'main', onclick: () => ask(true) }, 'Find better')] }));
     };

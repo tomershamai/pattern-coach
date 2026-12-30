@@ -3,7 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { play, uciOf, winPct, classify, threatened, NAME } from './core.js';
 import { BOTS, botMove, epd } from './bot.js';
 import { portrait } from './faces.js';
-import { h, plural, show, showFit, board, sq2, demo, fromEvent, after, talk, acts } from './ui.js';
+import { h, plural, show, showFit, board, sq2, demo, fromEvent, after, talk, acts, MISSED } from './ui.js';
 
 let run = 0, B = null;                      // `run` changes whenever the screen is left, so late answers are dropped
 export const leavePlay = () => { run++; };
@@ -13,6 +13,13 @@ const face = (b, size = 56) => portrait(b.id, size);
 // How much a move may cost before the coach steps in, by the setting "The coach steps in".
 export const LIMIT = { calm: 20, normal: 12, strict: 7 };
 // The opponent chosen in Settings, or the one closest to your own games.
+// Before stopping you, look again more deeply. Answers null if the move turns out to be fine.
+export async function second(eng, fen, u, limit) {
+  const next = after(fen, u), best = await eng.eval(fen, 250000, true), rep = await eng.eval(next, 250000, true), loss = winPct(best.score) - 100 + winPct(rep.score);
+  if (loss < limit || best.pv[0] === u) return null;
+  const ev = { fen, uci: u, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: rep.score, pv: rep.pv }, ...classify(fen, u, best, rep) }, d = fromEvent(ev), tab = d.tabs[0];
+  return { ev, d, tab, clear: tab.said || loss >= 25 };                          // clear: there is something concrete to say
+}
 export const partner = ctx => BOTS.find(b => b.id === ctx.S.set.partner) || closest(ctx.analysed(ctx.scoped()).slice(-30)) || BOTS[1];
 export function closest(games) {
   let n = 0, m = 0; for (const g of games) { n += g.analysis.events.length; m += g.analysis.stats.moves; }
@@ -72,12 +79,12 @@ export async function playFrom(ctx, game) {
       try {
         const best = await ref, reply = await eng.eval(next, 80000, true); if (!live()) return;
         const loss = winPct(best.score) - 100 + winPct(reply.score);
-        if (loss >= (LIMIT[S.set.strict] || 12) && best.pv[0] !== u) {
-          const ev = { fen, uci: u, ply: P.moves.length, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: reply.score, pv: reply.pv }, ...classify(fen, u, best, reply) };
-          const d = fromEvent(ev), bad = { ...d, tabs: d.tabs.slice(0, 1) }, undo = () => { ev.back = true; save(); yourTurn(); };
-          P.events.push(ev);
-          tools(demo(b, { ...bad, tabs: [{ ...bad.tabs[0], cue: d.cueFor === 'bad' ? d.cue : null }] }, { lead: `Wait. ${bad.tabs[0].label}?`, buttons: [btn('Keep it', () => commit(u)), btn('↻ Take back', undo, 'main')] }));
-          return;
+        const limit = LIMIT[S.set.strict] || 12, x = loss >= limit && best.pv[0] !== u ? await second(eng, fen, u, limit) : null; if (!live()) return;
+        if (x) {
+          const ev = Object.assign(x.ev, { ply: P.moves.length }); P.events.push(ev);
+          // Without a clear reason he does not interrupt; the move is kept for the look back after the game.
+          if (x.tab.cap === MISSED[ev.pattern]) x.tab.say += ' Take it back and look for it.';
+          if (x.clear) return tools(demo(b, { tabs: [x.tab] }, { live: true, lead: MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern] ? x.tab.cap : `Wait. ${x.tab.label}?`, buttons: [btn('Keep it', () => commit(u)), btn('↻ Take back', () => { ev.back = true; save(); yourTurn(); }, 'main')] }));
         }
       } catch { /* engine trouble: just play on without the coach */ }
       if (!live()) return;

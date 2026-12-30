@@ -1,10 +1,10 @@
 // The Practice screen: the opening against someone who leaves the script, with the coach reading each move.
 import { Chess } from '../vendor/chess.js';
-import { play, winPct, classify, NAME, seeSquare } from './core.js';
-import { h, plural, showFit, board, sq2, demo, fromEvent, after, talk, acts } from './ui.js';
+import { play, winPct, NAME, seeSquare } from './core.js';
+import { h, plural, showFit, board, sq2, demo, MISSED, after, talk, acts } from './ui.js';
 import { parseNet, guess } from './human.js';
 import { key, level, tree, met, entries, reply, tells, todo } from './practice.js';
-import { partner, LIMIT } from './play.js';
+import { partner, LIMIT, second } from './play.js';
 import { BOTS, botMove } from './bot.js';
 import { portrait } from './faces.js';
 
@@ -86,7 +86,8 @@ export async function practise(ctx, course, back) {
     said(talk(null, 'Let me look at that…'));
     let best, rep; try { best = await ref; prev = eng.eval(next, 80000, true); rep = await prev; } catch { return broken(); } if (!on()) return;
     const loss = u === best.pv[0] ? 0 : winPct(best.score) - 100 + winPct(rep.score), bestSan = play(new Chess(fen), best.pv[0]).san;
-    if (loss >= STOP) return stop(fen, u, best, rep, loss);
+    const again = loss >= STOP ? await second(eng, fen, u, STOP).catch(() => null) : null; if (!on()) return;
+    if (again?.clear) return stop(fen, again);
     const why = tells(fen, u, true), does = why.slow ? '' : why.text;
     // Without help beforehand, their move is explained afterwards.
     const theirs = !guided && x && !x.scripted && x.t.text && !(x.t.slow && x.cost < 3) ? ` About their ${x.san}: ${lower(x.t.text)}` : '';
@@ -95,11 +96,9 @@ export async function practise(ctx, course, back) {
     commit(u);
   }
   // A costly move: see why it fails, then find something better and carry on from there.
-  function stop(fen, u, best, rep, loss) {
-    const ev = { fen, uci: u, ply: moves.length, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: rep.score, pv: rep.pv }, ...classify(fen, u, best, rep) };
-    if (!events.some(e => e.fen === fen)) events.push(ev);
-    const d = fromEvent(ev), bad = d.tabs.filter(t => t.kind === 'bad'), good = d.tabs.filter(t => t.kind === 'good'); let go = best.pv[0]; prev = null;
-    said(demo(b, { tabs: bad }, { lead: `Wait. ${bad[0].label}?`, quest: `Find something better than ${bad[0].label}`, hidden: { ...d, tabs: good }, explore: { fen, best, last: last(), engine: () => eng },
+  function stop(fen, { ev, d, tab }) {
+    ev.ply = moves.length; if (!events.some(e => e.fen === fen)) events.push(ev); let go = ev.best.pv[0]; prev = null; const good = d.tabs.filter(t => t.kind === 'good');
+    said(demo(b, { tabs: [tab] }, { live: true, lead: tab.cap === MISSED[ev.pattern] ? tab.cap : `Wait. ${tab.label}?`, quest: `Find something better than ${tab.label}`, hidden: { ...d, tabs: good }, explore: { fen, best: ev.best, last: last(), engine: () => eng },
       onFound: v => { go = v; }, buttons: [btn('Carry on', () => { b.set(after(fen, go), { last: sq2(go) }); said(talk(play(new Chess(fen), go).san, tells(fen, go, true).text || null, { tone: 'good' })); commit(go); }, 'main')] }));
   }
   function commit(u) { play(ch, u); moves.push(u); if (off) mineAfter++; if (over()) return; if (mineAfter >= AFTER || moves.length >= 30) return setTimeout(() => on() && finish(), 1300); theirs(); }

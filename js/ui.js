@@ -73,12 +73,14 @@ export function lineTab(kind, label, fen, moves, show, fallback, say) {
     if (falls.length) { const i = falls[0]; show = { step: i - lead, pre: true, short: fallback, arrows: [mv[i]], hit: [mv[i].slice(2, 4)] }; }
   }
   const key = Math.min(show ? lead + show.step + (show.pre ? 0 : 1) : Math.min(lead + 1, mv.length), mv.length);
-  return { kind, label, fens, sans, mv, key, show, cap: show?.short || fallback, say: say || (kind === 'bad' ? (fallback === 'No single reason' ? 'Your position just got a little worse. Step through and you will feel it.' : 'It happens a few moves later. Step through and watch.') : 'Step through to see where it leads.') };
+  return { kind, label, fens, sans, mv, key, show, said: !!say, cap: show?.short || fallback, say: say || (kind === 'bad' ? (fallback === 'No single reason' ? 'Your position just got a little worse. Step through and you will feel it.' : 'It happens a few moves later. Step through and watch.') : 'Step through to see where it leads.') };
 }
+export const MISSED = { missed_capture: 'You missed a free piece', missed_tactic: 'You missed a tactic', missed_mate: 'You missed checkmate', wrong_capture: 'There was a better capture', endgame: 'Too passive' };
 export function fromEvent(ev, { reveal = true } = {}) {
   const l = lesson(ev), san = u => play(new Chess(ev.fen), u).san, tabs = [];
+  const missed = !l.bad && MISSED[ev.pattern];
   const lost = { walked_into_tactic: `Costs about ${ev.lost} points`, allowed_mate: 'Allows checkmate', king_exposed: 'Check after check', lost_pawn: 'Costs a pawn', passed_pawn: 'Their pawn runs' }[ev.pattern] || 'No single reason';
-  if (reveal && ev.uci && ev.reply?.pv.length) tabs.push(lineTab('bad', san(ev.uci), ev.fen, [ev.uci, ...ev.reply.pv], l.badShow, lost, l.bad));
+  if (reveal && ev.uci && ev.reply?.pv.length) tabs.push(missed ? lineTab('bad', san(ev.uci), ev.fen, [ev.uci], { step: 0, pre: true, short: missed }, missed, `${san(ev.uci)} lets the chance go.`) : lineTab('bad', san(ev.uci), ev.fen, [ev.uci, ...ev.reply.pv], l.badShow, lost, l.bad));
   if (ev.best.pv.length) tabs.push(lineTab('good', san(ev.best.pv[0]), ev.fen, ev.best.pv, l.goodShow, 'Best move', l.good));
   return { tabs, cue: l.cue, cueFor: l.badShow && tabs[0]?.kind === 'bad' && l.badShow.cue !== null && l.bad ? 'bad' : 'good' };
 }
@@ -101,31 +103,40 @@ export const iconBtn = (label, icon, onclick, disabled, cls = '') => { const x =
 //   quest    asks for a better move before moving on (until found, or the answer is shown)
 //   aside    an extra remark while the line starts
 //   hidden   the answer, kept back until asked for
+//   live     you are in the middle of a game: the board stays where you are, and what could follow is only shown on request
 //   buttons  shown at the end of the button row
-export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, buttons = [], note, aside, quest } = {}) {
+export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, buttons = [], note, aside, quest, live } = {}) {
   spec = { ...spec, tabs: [...spec.tabs] };
-  const box = h('div', { class: 'demo' }); let t = spec.tabs[0], k = 0, timer = 0, intro = lead, tried = false;
+  const box = h('div', { class: 'demo' }); let t = spec.tabs[0], k = 0, timer = 0, intro = lead, tried = false, preview = false;
   const me = () => t.fens[0].split(' ')[1], stop = () => { clearTimeout(timer); timer = 0; };
   const told = () => {                              // what the coach says at this point of the line
     const yours = (k - 1) % 2 === 0, san = t.sans[k - 1], tone = t.kind;
     if (k === t.key) return talk(t.cap, t.say, { tone });
-    if (!k) return talk(intro || (t.kind === 'bad' ? `Let's look at ${t.label}` : `Try ${t.label}`), aside && intro ? aside : 'Watch the board.', { tone });
+    if (!k) return talk(preview ? 'What could happen' : intro || (t.kind === 'bad' ? `Let's look at ${t.label}` : `Try ${t.label}`), aside && intro ? aside : 'Watch the board.', { tone });
     const takes = san.includes('x'), who = yours ? 'You' : 'They';
-    return talk(k < t.key && intro ? intro : null, san.endsWith('#') ? `${san}. Checkmate.` : `${who} ${takes ? 'take' : 'play'} ${san}.`, { tone });
+    return talk(preview ? 'What could happen' : k < t.key && intro ? intro : null, k === 1 ? `${yours ? 'You' : 'They'} ${takes ? 'take' : 'play'} ${san}.` : `${who} could ${takes ? 'take' : 'play'} ${san}${san.endsWith('#') ? '. Checkmate' : ''}.`, { tone });
+  };
+  // In a game: your move on the board, an arrow for the danger, and the reason in words.
+  const row = () => quest && hidden ? [h('button', { onclick: reveal }, 'Answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Find better')] : buttons;
+  const still = () => {
+    stop(); preview = false; b.el.classList.remove('whatif'); const bad = t.kind === 'bad', here = Math.min(1, t.mv.length), now = t.show && t.key === 1, next = t.mv[1];
+    b.set(t.fens[here], { last: here ? sq2(t.mv[0]) : undefined, hit: now || (t.show && !t.show.step) ? t.show.hit : [], arrows: !bad ? [] : now && t.show.arrows?.length ? t.show.arrows.map(a => [a, 'red']) : next ? [[next, 'red']] : [] });
+    box.replaceChildren(talk(intro || (bad ? `${t.label}?` : t.label), t.said ? `${t.say}` : bad ? 'This costs you, but only several moves later.' : t.cap, { tone: t.kind }), note || '',
+      acts(t.mv.length > 1 ? h('button', { onclick: () => { preview = true; b.el.classList.add('whatif'); run(t); } }, 'What if?') : null, row()));
   };
   const paint = () => {
     const at = k === t.key && t.show;
     b.set(t.fens[k], { last: k ? sq2(t.mv[k - 1]) : undefined, hit: at ? t.show.hit : [], arrows: at ? (t.show.arrows || []).map(a => [a, t.kind === 'bad' ? 'red' : 'green']) : !k && t.mv.length ? [[t.mv[0], t.kind === 'bad' ? 'red' : 'green']] : [] });
     box.replaceChildren(told(), note || '',
-      spec.tabs.length > 1 ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which move to look at' }, spec.tabs.map(x => h('button', { class: x.kind, 'aria-pressed': String(x === t), onclick: () => { intro = null; run(x); } }, x.kind === 'bad' ? '✕ ' : '✓ ', x.label))) : '',
+      spec.tabs.length > 1 && !live ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which move to look at' }, spec.tabs.map(x => h('button', { class: x.kind, 'aria-pressed': String(x === t), onclick: () => { intro = null; run(x); } }, x.kind === 'bad' ? '✕ ' : '✓ ', x.label))) : '',
       acts(iconBtn('Back', 'back', () => { stop(); k--; paint(); }, k === 0), iconBtn('Forward', 'fwd', () => { stop(); k++; paint(); }, k === t.mv.length),
-        quest && hidden ? [h('button', { onclick: reveal }, 'Answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Find better')]
+        preview ? h('button', { class: 'main', onclick: still }, 'Back to the game') : quest && hidden ? [h('button', { onclick: reveal }, 'Answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Find better')]
           : [explore ? iconBtn('Try again', 'again', tryMove, false, 'again') : null, hidden ? h('button', { onclick: reveal }, 'Answer') : null, buttons]));
   };
-  const reveal = () => { const a = hidden; hidden = null; intro = null; Object.assign(spec, { cue: a.cue, cueFor: a.cueFor }); for (const x of a.tabs) if (!spec.tabs.some(y => y.label === x.label)) spec.tabs.push(x); run(spec.tabs.find(x => x.kind === 'good') || spec.tabs.at(-1)); };
+  const reveal = () => { const a = hidden; hidden = null; intro = null; Object.assign(spec, { cue: a.cue, cueFor: a.cueFor }); for (const x of a.tabs) if (!spec.tabs.some(y => y.label === x.label)) spec.tabs.push(x); t = spec.tabs.find(x => x.kind === 'good') || spec.tabs.at(-1); if (live) { intro = `${t.label} was best`; still(); } else run(t); };
   const tryMove = () => {
     stop();
-    const wait = (head, body) => box.replaceChildren(talk(head, body), acts(h('button', { onclick: () => run(t) }, 'Never mind'), quest && hidden ? h('button', { onclick: reveal }, 'Answer') : buttons));
+    const wait = (head, body) => box.replaceChildren(talk(head, body), acts(h('button', { onclick: () => live ? still() : run(t) }, 'Never mind'), quest && hidden ? h('button', { onclick: reveal }, 'Answer') : buttons));
     const want = () => b.set(explore.fen, { last: explore.last, onMove: async u => {
       box.replaceChildren(talk(null, 'Let me look at that…')); b.set(after(explore.fen, u), { last: sq2(u) });
       let r; try { r = await judge(explore.engine(), explore.fen, u, explore.best); } catch { wait("I couldn't check that one", 'Try it again.'); return want(); }
@@ -133,13 +144,13 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
       tried = true; const x = r.tab, same = spec.tabs.find(y => y.label === x.label);
       if (!same) spec.tabs = [...spec.tabs.filter(y => !y.extra), Object.assign(x, { extra: true })];   // keep the row short: one extra try at a time
       intro = r.ok ? 'Yes, that works' : 'That has a problem too';
-      if (r.ok) { hidden = null; onFound?.(u); } run(same || x);
+      if (r.ok) { hidden = null; onFound?.(u); } if (live) { t = same || x; still(); } else run(same || x);
     } });
     quest && hidden ? wait(quest, 'Play it on the board.') : wait('Go on, try another move', 'Play anything. I will show you where it leads.'); want();
   };
   // Always from the first position, also when the device has animations switched off: pieces then jump instead of glide.
   const run = x => { stop(); t = x; k = 0; paint(); const go = () => { if (k >= t.key || !box.isConnected) return; k++; paint(); timer = setTimeout(go, 1000); }; if (k < t.key) timer = setTimeout(go, 1600); };
-  if (auto) run(t);                               // straight away, so nothing flickers between moves
+  if (live) still(); else if (auto) run(t);                               // straight away, so nothing flickers between moves
   else { paint(); b.set(t.fens[0], { arrows: spec.tabs.map(x => [x.mv[0], x.kind === 'bad' ? 'red' : 'green']) }); box.querySelector('.talk').replaceWith(talk(t.cap, t.say, { tone: t.kind })); }
   return box;
 }
