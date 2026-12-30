@@ -173,5 +173,5 @@ test('themes: readable text, clear squares, and right never looks like wrong', (
   for (const t of THEMES) { const v = Object.fromEntries(cssOf(t).split(';').map(x => x.split(/:(.*)/).slice(0, 2).map(y => y.replace('--', '')))), ok = (a, b, n) => assert.ok(C(v[a], v[b]) >= n, `${t.id} ${a} on ${b} ${C(v[a], v[b]).toFixed(2)}`);
     for (const bg of ['ground', 'sheet']) for (const fg of ['ink', 'soft', 'green', 'good', 'red']) ok(fg, bg, 4.5);
     ok('on-green', 'green', 4.5); ok('on-good', 'good', 4.5); ok('good', 'good-wash', 4.5); ok('red', 'red-wash', 4.5); ok('green', 'green-wash', 4.5); ok('sq-light', 'sq-dark', 1.8); }
-  assert.equal(new Set(THEMES.map(t => t.id)).size, THEMES.length); assert.equal(PIECES.length, 3);
+  assert.equal(new Set(THEMES.map(t => t.id)).size, THEMES.length); assert.equal(PIECES.length, 7);
 });

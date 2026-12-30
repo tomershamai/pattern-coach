@@ -3,6 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { Chessground } from '../vendor/chessground.js';
 import { play, uciOf, winPct, classify } from './core.js';
 import { lesson } from './ideas.js';
+import { arrive, hold, drop, settle } from './motion.js';
 
 const $ = s => document.querySelector(s), main = $('#main');
 export function h(tag, props = {}, ...kids) {
@@ -16,6 +17,7 @@ export function h(tag, props = {}, ...kids) {
 // ---------- motion ----------
 // On unless the device asks for less; the switch in Settings wins over both.
 export const moving = () => document.documentElement.dataset.motion !== 'off';
+// 'on' is lively, 'calm' keeps the slides and fades only, 'off' is still.
 export const setMotion = v => { document.documentElement.dataset.motion = (v ?? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on')); };
 setMotion();
 export const flash = (el, kind) => { if (!moving() || !el) return; el.classList.remove('f-good', 'f-bad'); void el.offsetWidth; el.classList.add('f-' + kind); setTimeout(() => el.classList.remove('f-' + kind), 900); };
@@ -74,22 +76,23 @@ function arrow([u, brush], color) {
 }
 export function board(fen, { color = 'w', onMove, onTap, last, arrows = [], hit = [], label, live = false } = {}) {
   const box = h('div', { class: 'board' + (onMove || onTap ? ' play' : ''), role: 'img', 'aria-label': label || 'Chess position' }), inner = h('div'); box.append(inner);
-  const api = { el: box };
+  const api = { el: box }; let grip = null;
+  const matedKing = f => { const c = new Chess(f); return c.isCheckmate() ? c.board().flat().find(p => p && p.type === 'k' && p.color === c.turn())?.square : null; };
   const conf = (f, o = {}) => {
     const ch = new Chess(f), turn = ch.turn() === 'w' ? 'white' : 'black', dests = new Map();
     if (o.onMove) for (const m of ch.moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) || []), m.to]);
     return { fen: f, orientation: color === 'w' ? 'white' : 'black', turnColor: turn, check: ch.inCheck(), lastMove: o.last, coordinates: true, viewOnly: !live, // fixed at creation: the board only listens for taps if it starts live
      
       animation: { enabled: moving(), duration: 220 }, highlight: { lastMove: true, check: true, custom: new Map((o.hit || []).map(s => [s, 'hit'])) },
-      movable: { free: false, color: o.onMove ? turn : undefined, dests, showDests: true, events: { after: (a, b) => { const m = ch.moves({ verbose: true }).find(x => x.from === a && x.to === b && (!x.promotion || x.promotion === 'q')); o.onMove(uciOf(m)); } } },
+      movable: { free: false, color: o.onMove ? turn : undefined, dests, showDests: true, events: { after: (a, b, meta) => { drop(api.cg, grip, a, b, !!meta?.captured); const m = ch.moves({ verbose: true }).find(x => x.from === a && x.to === b && (!x.promotion || x.promotion === 'q')); o.onMove(uciOf(m)); } } },
       premovable: { enabled: false }, draggable: { enabled: !!o.onMove, showGhost: true }, selectable: { enabled: true }, events: { select: s => o.onTap?.(s) },
       drawable: { enabled: false, visible: true, brushes: BRUSHES, autoShapes: (o.arrows || []).filter(a => a[0]).map(a => arrow(a, color)) } };
   };
-  requestAnimationFrame(() => { if (!box.isConnected) return; api.cg = Chessground(inner, conf(fen, { onMove, onTap, last, arrows, hit })); if (api.next) { api.cg.set(api.next); } });
+  requestAnimationFrame(() => { if (!box.isConnected) return; api.cg = Chessground(inner, conf(fen, { onMove, onTap, last, arrows, hit })); grip = hold(api.cg, box); if (api.next) { api.cg.set(api.next); } });
   const fixed = live;                           // boards made live stay live; others wake only while a move is wanted
   api.set = (f, o = {}) => { box.classList.toggle('play', !!(o.onMove || o.onTap)); const want = fixed || !!(o.onMove || o.onTap);
-    if (want !== live && api.cg) { live = want; api.cg.destroy(); const n = h('div'); box.replaceChildren(n); api.cg = Chessground(n, conf(f, o)); return; }
-    live = want; const c = conf(f, o); if (api.cg) { api.cg.cancelMove(); api.cg.set(c); } else api.next = c; };
+    if (want !== live && api.cg) { live = want; api.cg.destroy(); const n = h('div'); box.replaceChildren(n); api.cg = Chessground(n, conf(f, o)); api.fen = f; return; }
+    live = want; const c = conf(f, o); if (api.cg) { const was = new Map(api.cg.state.pieces), old = api.fen; api.fen = f; api.cg.cancelMove(); if (old !== f) settle(api.cg); api.cg.set(c); if (old !== f) arrive(api.cg, was, o.last, matedKing(f)); } else { api.next = c; api.fen = f; } };
   return api;
 }
 export const after = (fen, uci) => { const c = new Chess(fen); play(c, uci); return c.fen(); };

@@ -223,7 +223,7 @@ cg-board square.hit { animation: hitp .5s ease-out; } .cg-shapes g { animation: 
 
 /* ---------- themes and pieces ---------- */
 .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; } .looks button { padding: 0 0 8px; overflow: hidden; display: grid; gap: 6px; justify-items: center; font-size: .95rem; } .looks button[aria-checked=true], .sets button[aria-checked=true] { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
-.swatch .tk, .sets .tk { width: 34px; height: 34px; margin: 0; } .sets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; } .sets button { padding: 10px 4px 8px; display: grid; gap: 6px; justify-items: center; font-size: .92rem; } .sets .pair { display: flex; border-radius: 4px; overflow: hidden; } .sets .pair i { width: 38px; height: 38px; display: grid; place-items: center; background: var(--sq-dark); } .sets .pair i + i { background: var(--sq-light); }
+.swatch .tk, .sets .tk { width: 34px; height: 34px; margin: 0; } .sets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; } .sets button { padding: 10px 4px 8px; display: grid; gap: 6px; justify-items: center; font-size: .92rem; } .sets .pair { display: flex; border-radius: 4px; overflow: hidden; } .sets .pair i { width: 38px; height: 38px; display: grid; place-items: center; background: var(--sq-dark); } .sets .pair i + i { background: var(--sq-light); }
 .swatch .tk.dark, .sets .tk.dark { filter: none; }
 @media (min-width: 900px) { .looks { grid-template-columns: repeat(4, 1fr); } }
 [data-theme=pocket] button:not(.link):not(.item), [data-theme=pocket] .bubble { border-radius: 3px; } [data-theme=candy] button:not(.link):not(.item):not(.seg button) { border-radius: 16px; }
@@ -278,3 +278,10 @@ main h1, main h2, main h3, main p:not(.bubble *):not(.habit), .meta, .link, .top
 /* small phones: the bar shrinks so the coach keeps his room */
 @media (max-height: 700px) and (min-height: 521px) and (max-width: 899px) { :root { --rest: 382px; } .fit .top, .fit .opp { min-height: 30px; margin-bottom: 4px; } .fit .top .link { min-height: 32px; padding: 4px 0; } .fit .dots { min-height: 20px; margin-bottom: 6px; } #gear { top: calc(var(--top) - 1px); } main.fit { padding-top: calc(var(--top) + 5px); } }
 .t3 > .talk .bubble { font-size: .78rem; line-height: 1.2; padding: 5px 9px; } .t3 > .talk .bubble .ask { font-size: .9rem; } .t3 > .talk { gap: 7px; } .t3 > .talk .coach svg { width: 32px; height: 32px; }
+
+/* pieces with weight (js/motion.js) */
+.cg-wrap piece::before { transform-origin: 50% 86%; } piece.held::before { transform-origin: 50% 8%; transform: translateY(-9%) rotate(var(--swing, 0deg)) scale(1.24); filter: drop-shadow(0 9px 5px rgba(0, 0, 0, .38)); }
+.chips { position: absolute; z-index: 12; width: 0; height: 0; pointer-events: none; } .chips i { position: absolute; width: 9px; height: 9px; border-radius: 2px; background: var(--sq-light); } .chips i:nth-child(3n) { background: var(--green); } .chips i:nth-child(3n+1) { background: var(--sq-dark); }
+.chips u { position: absolute; width: 60px; height: 60px; margin: -30px; border-radius: 50%; border: 3px solid var(--sq-light); animation: pulse .38s ease-out both; } @keyframes pulse { from { transform: scale(.3); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
+/* a finger covers the square, so on touch screens the held piece hangs higher and larger */
+@media (pointer: coarse) { piece.held::before { transform: translateY(-46%) rotate(var(--swing, 0deg)) scale(1.55); } }

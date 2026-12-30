@@ -13,13 +13,14 @@ export const THEMES = [
   T('pocket', 'Pocket console', { ground: '#1a2110', sheet: '#262f17', ink: '#eef5d3', soft: '#b3c088', rule: '#445228', green: '#c4d94f', 'on-green': '#1d2608', 'green-wash': '#43521a', edge: '#8c9d2d', light: '#cfdc83', dark: '#87a03f', good: '#8fe39a', 'on-good': '#0f2a14', 'good-wash': '#24502f' }, true),
 ];
 const BASE = { good: '#8ccb9c', 'on-good': '#10201a', 'good-wash': '#274233', red: '#ff9185', 'red-wash': '#4a2623', clock: '#eab755', scheme: 'dark', dot: '211, 216, 191' };
-export const PIECES = [['classic', 'Classic'], ['bold', 'Bold'], ['googly', 'Googly eyes']];
+export const PIECES = [['classic', 'Classic'], ['carved', 'Ivory and ebony'], ['modern', 'Brass and steel'], ['space', 'Cosmos'], ['robots', 'Automatons'], ['gothic', 'Gothic'], ['cats', 'Cats']];
+export const pieceSet = id => ({ bold: 'carved', googly: 'modern' })[id] || (PIECES.some(x => x[0] === id) ? id : 'classic');   // two early sets were replaced
 const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).join(', ');
 export function cssOf(t) {
   const v = { ...BASE, ...t.v }; return Object.entries(v).filter(([k]) => !['light', 'dark', 'scheme'].includes(k)).map(([k, x]) => `--${k}:${x}`).join(';') + `;--sq-light:${v.light};--sq-dark:${v.dark};--good-rgb:${rgb(v.good)};--bad-rgb:${rgb(v.red)};--rule-rgb:${rgb(v.rule)};--panel:rgba(${rgb(v.sheet)}, .9);--ground-rgb:${rgb(v.ground)};color-scheme:${v.scheme}`;
 }
 export function applyLook({ theme, pieces } = {}) {
-  const t = THEMES.find(x => x.id === theme) || THEMES[0], el = document.documentElement, p = PIECES.some(x => x[0] === pieces) ? pieces : 'classic';
+  const t = THEMES.find(x => x.id === theme) || THEMES[0], el = document.documentElement, p = pieceSet(pieces);
   el.style.cssText = cssOf(t); el.dataset.theme = t.id; el.dataset.pieces = p; setScene(t.id); document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.v.ground);
   try { localStorage.setItem('pc-look', JSON.stringify([el.style.cssText, t.id, p])); } catch {}   // so the next start does not flash green
 }
