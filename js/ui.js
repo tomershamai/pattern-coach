@@ -111,14 +111,14 @@ export function lineTab(kind, label, fen, moves, show, fallback, say) {
     if (falls.length) { const i = falls[0]; show = { step: i - lead, pre: true, short: fallback, arrows: [mv[i]], hit: [mv[i].slice(2, 4)] }; }
   }
   const key = Math.min(show ? lead + show.step + (show.pre ? 0 : 1) : Math.min(lead + 1, mv.length), mv.length);
-  return { kind, label, fens, sans, mv, key, show, said: !!say, cap: show?.short || fallback, say: say || (kind === 'bad' ? (fallback === 'No single reason' ? 'Your position just got a little worse. Step through and you will feel it.' : 'It happens a few moves later. Step through and watch.') : 'Step through to see where it leads.') };
+  return { kind, label, fens, sans, mv, key, show, said: !!say, cap: show?.short || fallback, say: say || (kind === 'bad' ? (fallback === 'No clear reason' ? 'Your position gets a little worse. Look at the next moves to see how.' : 'The problem comes a few moves later. Look at the next moves to see it.') : 'Look at the next moves to see what happens.') };
 }
-export const MISSED = { missed_capture: 'You missed a free piece', missed_tactic: 'You missed a tactic', missed_mate: 'You missed checkmate', wrong_capture: 'There was a better capture', endgame: 'Too passive' };
+export const MISSED = { missed_capture: 'You missed a free piece', missed_tactic: 'You missed a tactic', missed_mate: 'You missed checkmate', wrong_capture: 'There was a better capture', endgame: 'Too slow' };
 export function fromEvent(ev, { reveal = true } = {}) {
   const l = lesson(ev), san = u => play(new Chess(ev.fen), u).san, tabs = [];
   const missed = !l.bad && MISSED[ev.pattern];
-  const lost = { walked_into_tactic: `Costs about ${ev.lost} points`, allowed_mate: 'Allows checkmate', king_exposed: 'Check after check', lost_pawn: 'Costs a pawn', passed_pawn: 'Their pawn runs' }[ev.pattern] || 'No single reason';
-  if (reveal && ev.uci && ev.reply?.pv.length) tabs.push(missed ? lineTab('bad', san(ev.uci), ev.fen, [ev.uci], { step: 0, pre: true, short: missed }, missed, `${san(ev.uci)} lets the chance go.`) : lineTab('bad', san(ev.uci), ev.fen, [ev.uci, ...ev.reply.pv], l.badShow, lost, l.bad));
+  const lost = { walked_into_tactic: `Loses about ${ev.lost} points`, allowed_mate: 'Allows checkmate', king_exposed: 'Many checks', lost_pawn: 'Loses a pawn', passed_pawn: 'Their pawn is hard to stop' }[ev.pattern] || 'No clear reason';
+  if (reveal && ev.uci && ev.reply?.pv.length) tabs.push(missed ? lineTab('bad', san(ev.uci), ev.fen, [ev.uci], { step: 0, pre: true, short: missed }, missed, `${san(ev.uci)} misses this chance.`) : lineTab('bad', san(ev.uci), ev.fen, [ev.uci, ...ev.reply.pv], l.badShow, lost, l.bad));
   if (ev.best.pv.length) tabs.push(lineTab('good', san(ev.best.pv[0]), ev.fen, ev.best.pv, l.goodShow, 'Best move', l.good));
   return { tabs, cue: l.cue, cueFor: l.badShow && tabs[0]?.kind === 'bad' && l.badShow.cue !== null && l.bad ? 'bad' : 'good' };
 }
@@ -126,7 +126,7 @@ export function fromEvent(ev, { reveal = true } = {}) {
 export async function judge(eng, fen, u, best) {
   best ||= await eng.eval(fen, 100000, true); const f = after(fen, u), mate = new Chess(f).isCheckmate(), reply = await eng.eval(f, 100000, true);
   const loss = winPct(best.score) - 100 + winPct(reply.score), ok = mate || u === best.pv[0] || (best.score.mate > 0 && best.score.mate <= 3 ? reply.score.mate < 0 : loss < 6);
-  if (ok) { const d = fromEvent({ fen, uci: null, reply: null, best: { score: best.score, pv: [u, ...reply.pv] }, pattern: 'drift' }, { reveal: false }), tab = d.tabs[0]; if (mate) tab.cap = 'Checkmate'; else if (tab.cap === 'Best move' && u !== best.pv[0]) tab.cap = 'Works too'; return { ok, tab: Object.assign(tab, { cue: d.cue?.[0] === 'Habit' ? null : d.cue }) }; }
+  if (ok) { const d = fromEvent({ fen, uci: null, reply: null, best: { score: best.score, pv: [u, ...reply.pv] }, pattern: 'drift' }, { reveal: false }), tab = d.tabs[0]; if (mate) tab.cap = 'Checkmate'; else if (tab.cap === 'Best move' && u !== best.pv[0]) tab.cap = 'Also a good move'; return { ok, tab: Object.assign(tab, { cue: d.cue?.[0] === 'Remember' ? null : d.cue }) }; }
   const d = fromEvent({ fen, uci: u, loss, best, reply, ...classify(fen, u, best, reply) });
 return { ok, tab: Object.assign(d.tabs[0], { cue: d.cueFor === 'bad' ? d.cue : null }) };
 }
@@ -152,30 +152,30 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
   const canTry = () => !!explore?.engine && k > 0 && k < t.fens.length && t.fens[k].split(' ')[1] === start && !new Chess(t.fens[k]).isGameOver();
   const branch = async u => {
     stop(); const F = t.fens[k], san = play(new Chess(F), u).san, from = main0 || { t, k }, eng = explore.engine();
-    b.set(after(F, u), { last: sq2(u) }); box.replaceChildren(talk(null, `${san}? Let me look at that…`), acts(h('button', { class: 'main', onclick: () => back(from) }, 'Back to the line')));
+    b.set(after(F, u), { last: sq2(u) }); box.replaceChildren(talk(null, `${san}? Let me check…`), acts(h('button', { class: 'main', onclick: () => back(from) }, 'Back to the moves')));
     let first, best, rep; try { first = explore.best || await eng.eval(explore.fen, 100000, true); best = await eng.eval(F, 100000, true); rep = await eng.eval(after(F, u), 100000, true); } catch { return back(from); }
     if (!box.isConnected || t.fens[k] !== F) return;
     const now = Math.round(100 - winPct(rep.score)), was = Math.round(winPct(first.score)), holds = was - now < 8 || now >= 60, over = new Chess(after(F, u)).isGameOver();
-    const x = over ? lineTab(holds ? 'good' : 'bad', san, F, [u], null, holds ? 'That ends it' : 'That ends it') : holds ? lineTab('good', san, F, [u, ...rep.pv], null, 'That holds', `${san} keeps you in the game, with about ${now}% winning chances.`)
+    const x = over ? lineTab(holds ? 'good' : 'bad', san, F, [u], null, 'The game ends here') : holds ? lineTab('good', san, F, [u, ...rep.pv], null, 'This move works', `After ${san}, your chance to win is still about ${now}%.`)
       : fromEvent({ fen: F, uci: u, loss: Math.max(0, winPct(best.score) - now), best, reply: rep, ...classify(F, u, best, rep) }).tabs[0];
-    if (!holds && !over && !x.said) Object.assign(x, { cap: 'Still losing ground', say: `Your winning chances are about ${now}%, down from ${was}% before the mistake.` });
-    main0 = from; intro = holds ? `${san} holds` : `${san}?`; run(x, 1);
+    if (!holds && !over && !x.said) Object.assign(x, { cap: 'Your position is still worse', say: `Your chance to win is about ${now}%. Before the mistake, it was ${was}%.` });
+    main0 = from; intro = holds ? `${san} works` : `${san}?`; run(x, 1);
   };
   const back = o => { stop(); main0 = null; t = o.t; k = o.k; intro = null; paint(); };
   const told = () => {                              // what the coach says at this point of the line
     const yours = (k - 1) % 2 === 0, san = t.sans[k - 1], tone = t.kind;
     if (k === t.key) return talk(t.cap, t.say, { tone });
-    if (!k) return talk(preview ? 'What could happen' : intro || (t.kind === 'bad' ? `Let's look at ${t.label}` : `Try ${t.label}`), aside && intro ? aside : 'Watch the board.', { tone });
+    if (!k) return talk(preview ? 'What can happen next' : intro || (t.kind === 'bad' ? `Let's look at ${t.label}` : `Try ${t.label}`), aside && intro ? aside : 'Watch the board.', { tone });
     const takes = san.includes('x'), who = yours ? 'You' : 'They';
-    return talk(preview ? 'What could happen' : k < t.key && intro ? intro : null, k === 1 ? `${yours ? 'You' : 'They'} ${takes ? 'take' : 'play'} ${san}.` : yours ? `Your best reply is ${san}.` : `They could ${takes ? 'take' : 'play'} ${san}${san.endsWith('#') ? '. Checkmate' : ''}.`, { tone, small: canTry() ? 'Would you answer differently? Play it.' : null });
+    return talk(preview ? 'What can happen next' : k < t.key && intro ? intro : null, k === 1 ? `${yours ? 'You' : 'They'} ${takes ? 'take' : 'play'} ${san}.` : yours ? `Your best reply is ${san}.` : `They could ${takes ? 'take' : 'play'} ${san}${san.endsWith('#') ? '. Checkmate' : ''}.`, { tone, small: canTry() ? 'Do you want to play another move here? Move the piece.' : null });
   };
   // In a game: your move on the board, an arrow for the danger, and the reason in words.
-  const row = () => quest && hidden ? [h('button', { onclick: reveal }, 'Answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Find better')] : buttons;
+  const row = () => quest && hidden ? [h('button', { onclick: reveal }, 'Show answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Try a move')] : buttons;
   const still = () => {
     stop(); preview = false; main0 = null; b.el.classList.remove('whatif'); const bad = t.kind === 'bad', here = Math.min(1, t.mv.length), now = t.show && t.key === 1, next = t.mv[1];
     b.set(t.fens[here], { last: here ? sq2(t.mv[0]) : undefined, hit: now || (t.show && !t.show.step) ? t.show.hit : [], arrows: !bad ? [] : now && t.show.arrows?.length ? t.show.arrows.map(a => [a, 'red']) : next ? [[next, 'red']] : [] });
-    box.replaceChildren(talk(intro || (bad ? `${t.label}?` : t.label), t.said ? `${t.say}` : bad ? 'This costs you, but only several moves later.' : t.cap, { tone: t.kind }), note || '',
-      acts(t.mv.length > 1 ? h('button', { onclick: () => { preview = true; b.el.classList.add('whatif'); run(t); } }, 'What if?') : null, row()));
+    box.replaceChildren(talk(intro || (bad ? `${t.label}?` : t.label), t.said ? `${t.say}` : bad ? 'This is a mistake, but the problem comes a few moves later.' : t.cap, { tone: t.kind }), note || '',
+      acts(t.mv.length > 1 ? h('button', { onclick: () => { preview = true; b.el.classList.add('whatif'); run(t); } }, 'Show why') : null, row()));
   };
   const paint = () => {
     const at = k === t.key && t.show;
@@ -183,23 +183,23 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
     box.replaceChildren(told(), note || '',
       spec.tabs.length > 1 && !live && !main0 ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which move to look at' }, spec.tabs.map(x => h('button', { class: x.kind, 'aria-pressed': String(x === t), onclick: () => { intro = null; run(x); } }, x.kind === 'bad' ? '✕ ' : '✓ ', x.label))) : '',
       acts(iconBtn('Back', 'back', () => { stop(); k--; paint(); }, k === 0), iconBtn('Forward', 'fwd', () => { stop(); k++; paint(); }, k === t.mv.length),
-        main0 ? h('button', { class: 'main', onclick: () => back(main0) }, 'Back to the line') : preview ? h('button', { class: 'main', onclick: still }, 'Back to the game') : quest && hidden ? [h('button', { onclick: reveal }, 'Answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Find better')]
-          : [explore && !only ? iconBtn('Try again', 'again', tryMove, false, 'again') : null, hidden ? h('button', { onclick: reveal }, 'Answer') : null, buttons]));
+        main0 ? h('button', { class: 'main', onclick: () => back(main0) }, 'Back to the moves') : preview ? h('button', { class: 'main', onclick: still }, 'Back to the game') : quest && hidden ? [h('button', { onclick: reveal }, 'Show answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Try a move')]
+          : [explore && !only ? iconBtn('Try again', 'again', tryMove, false, 'again') : null, hidden ? h('button', { onclick: reveal }, 'Show answer') : null, buttons]));
   };
-  const reveal = () => { main0 = null; const a = hidden; hidden = null; intro = null; Object.assign(spec, { cue: a.cue, cueFor: a.cueFor }); for (const x of a.tabs) if (!spec.tabs.some(y => y.label === x.label)) spec.tabs.push(x); t = spec.tabs.find(x => x.kind === 'good') || spec.tabs.at(-1); if (live) { intro = `${t.label} was best`; still(); } else run(t); };
+  const reveal = () => { main0 = null; const a = hidden; hidden = null; intro = null; Object.assign(spec, { cue: a.cue, cueFor: a.cueFor }); for (const x of a.tabs) if (!spec.tabs.some(y => y.label === x.label)) spec.tabs.push(x); t = spec.tabs.find(x => x.kind === 'good') || spec.tabs.at(-1); if (live) { intro = `${t.label} was the best move`; still(); } else run(t); };
   const tryMove = () => {
     stop(); main0 = null;
-    const wait = (head, body) => box.replaceChildren(talk(head, body), acts(h('button', { onclick: () => live ? still() : run(t) }, 'Never mind'), quest && hidden ? h('button', { onclick: reveal }, 'Answer') : buttons));
+    const wait = (head, body) => box.replaceChildren(talk(head, body), acts(h('button', { onclick: () => live ? still() : run(t) }, 'Cancel'), quest && hidden ? h('button', { onclick: reveal }, 'Show answer') : buttons));
     const want = () => b.set(explore.fen, { last: explore.last, onMove: async u => {
-      box.replaceChildren(talk(null, 'Let me look at that…')); b.set(after(explore.fen, u), { last: sq2(u) });
-      let r; try { r = await judge(explore.engine(), explore.fen, u, explore.best); } catch { wait("I couldn't check that one", 'Try it again.'); return want(); }
+      box.replaceChildren(talk(null, 'Let me check…')); b.set(after(explore.fen, u), { last: sq2(u) });
+      let r; try { r = await judge(explore.engine(), explore.fen, u, explore.best); } catch { wait('I could not check this move', 'Please try again.'); return want(); }
       if (!box.isConnected) return;
       tried = true; const x = r.tab, same = spec.tabs.find(y => y.label === x.label);
       if (!same) spec.tabs = [...spec.tabs.filter(y => !y.extra), Object.assign(x, { extra: true })];   // keep the row short: one extra try at a time
-      intro = r.ok ? 'Yes, that works' : 'That has a problem too';
+      intro = r.ok ? 'Yes, this move works' : 'This move has a problem too';
       if (r.ok) { hidden = null; onFound?.(u); } if (live) { t = same || x; still(); } else run(same || x);
     } });
-    quest && hidden ? wait(quest, 'Play it on the board.') : wait('Go on, try another move', 'Play anything. I will show you where it leads.'); want();
+    quest && hidden ? wait(quest, 'Play it on the board.') : wait('Try another move', 'Play any move. I will show you what happens.'); want();
   };
   // Always from the first position, also when the device has animations switched off: pieces then jump instead of glide.
   const run = (x, from = 0) => { stop(); t = x; k = Math.min(from, x.key); paint(); const go = () => { if (k >= t.key || !box.isConnected) return; if (document.querySelector('dialog[open]')) { timer = setTimeout(go, 600); return; } k++; paint(); timer = setTimeout(go, canTry() ? 2200 : 1000); }; if (k < t.key) timer = setTimeout(go, from ? 1000 : 1600); };

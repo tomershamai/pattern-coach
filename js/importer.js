@@ -7,7 +7,7 @@ async function getJson(url) {
     let res; try { res = await fetch(url); } catch { res = null; }
     if (res?.ok) return res.json();
     if (res?.status === 404 || res?.status === 410) throw Object.assign(new Error('not found'), { code: 404 });
-    if (i >= 3) throw new Error(res ? `Chess.com answered with error ${res.status}. Try again in a minute.` : "Couldn't reach Chess.com. Check your connection, or upload a PGN file in Settings.");
+    if (i >= 3) throw new Error(res ? `Chess.com has a problem now (error ${res.status}). Try again in a minute.` : "The app can't reach Chess.com. Check your internet connection, or add a PGN file in Settings.");
     await sleep(1000 * 2 ** i);
   }
 }

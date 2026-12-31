@@ -68,27 +68,27 @@ export function tells(fen, uci, mine) {
   const f = flipTurn(a.fen()), F = f && new Chess(f), risk = F ? a.board().flat().filter(p => p && p.color === O && p.type !== 'k' && seeSquare(F, p.square) >= 1 && seeSquare(b, p.square) < 1).sort((x, y) => VAL[y.type] - VAL[x.type]) : [];
   const names = list(risk.slice(0, 2).map(p => `${op} ${NAME[p.type]} on ${p.square}`)), show = { hit: risk.slice(0, 2).map(p => p.square), threat: risk.length > 0 };
   const loose = seeSquare(a, m.to) >= 1;                                         // the piece that moved can itself be taken
-  if (a.inCheck()) return done(risk.length ? `Check, and it attacks ${names}.` : loose ? 'Check.' : `Check. ${mine ? 'They have' : 'You have'} to answer it.`, { ...show, threat: true });
+  if (a.inCheck()) return done(risk.length ? `Check, and it attacks ${names}.` : loose ? 'Check.' : `Check. ${mine ? 'They' : 'You'} must answer it.`, { ...show, threat: true });
   if (m.piece === 'k' && !/^O-O/.test(m.san) && Number(fen.split(' ')[5]) <= 12 && fen.split(' ')[2].split('').some(x => x !== '-' && (x === x.toUpperCase()) === (me === 'w'))) return done(`${mine ? 'Your' : 'Their'} king moved, so ${mine ? 'you' : 'they'} can't castle any more.`);
-  if (m.captured) return done(`It takes ${op} ${NAME[m.captured]}${m.isEnPassant?.() || m.flags.includes('e') ? ' in passing' : ` on ${m.to}`}${risk.length ? `, and now attacks ${names}` : ''}.`, { ...show, took: true });
+  if (m.captured) return done(`It takes ${op} ${NAME[m.captured]}${m.isEnPassant?.() || m.flags.includes('e') ? ' with the special pawn move called en passant' : ` on ${m.to}`}${risk.length ? `, and now attacks ${names}` : ''}.`, { ...show, took: true });
   if (risk.length) return done(`It attacks ${names}.`, { ...show, arrows: [] });
-  if (/^O-O/.test(m.san)) return done(mine ? 'Your king is safe, and the rook joins in.' : 'Their king is safe now, and the rook joins in.');
-  const was = flipTurn(fen); if (was && seeSquare(new Chess(was), m.from) >= 1 && !loose) return done(`${mine ? 'Your' : 'Their'} ${NAME[m.piece]} steps out of danger.`);
+  if (/^O-O/.test(m.san)) return done(mine ? 'Your king is safer now, and your rook can join the game.' : 'Their king is safer now, and their rook can join the game.');
+  const was = flipTurn(fen); if (was && seeSquare(new Chess(was), m.from) >= 1 && !loose) return done(`${mine ? 'Your' : 'Their'} ${NAME[m.piece]} moves away from danger.`);
   const guards = b.board().flat().filter(p => p && p.color === me && !'k'.includes(p.type) && p.square !== m.from && seeSquare(new Chess(flipTurn(fen) || fen), p.square) >= 1 && flipTurn(fen) && seeSquare(a, p.square) < 1);
   if (guards.length) return done(`It protects ${yo} ${NAME[guards[0].type]} on ${guards[0].square}.`);
   const early = Number(fen.split(' ')[5]) <= 12, [fx, fy] = [m.from.charCodeAt(0), +m.from[1]];
-  if (m.piece === 'q' && Number(fen.split(' ')[5]) <= 6 && !mine) return done('Their queen is out early. If you can attack it with a developing move, you win time.');
-  if ('nb'.includes(m.piece) && m.from[1] === HOME[me]) return done(`${mine ? 'It' : 'They'} bring${mine ? 's' : ''} a new piece out.`);
+  if (m.piece === 'q' && Number(fen.split(' ')[5]) <= 6 && !mine) return done('Their queen came out early. Bring out a piece that attacks the queen, and it must move again.');
+  if ('nb'.includes(m.piece) && m.from[1] === HOME[me]) return done(`${mine ? 'It brings' : 'They bring'} out a new piece.`);
   if ('nb'.includes(m.piece) && early) return done(`${mine ? 'You moved' : 'They moved'} that ${NAME[m.piece]} a second time.`, { slow: true });
   if (m.piece === 'p') {
     const home = me === 'w' ? 2 : 7, up = me === 'w' ? 1 : -1, bis = [-1, 1].map(d => String.fromCharCode(fx + d) + HOME[me]).filter(s => 'cf'.includes(s[0]) && b.get(s)?.type === 'b' && b.get(s).color === me);
     const centre = 'de'.includes(m.to[0]) && '45'.includes(m.to[1]), way = s => { const d = fx - s.charCodeAt(0); return `${m.from[0]}${home}` === m.from && Math.abs(d) === 1 && fy === home; };
     const opens = bis.filter(way), shut = 'cf'.split('').map(c => c + HOME[me]).filter(s => { const q = b.get(s); if (q?.type !== 'b' || q.color !== me) return false; const d = m.to.charCodeAt(0) - s.charCodeAt(0), r = (+m.to[1] - +s[1]) * up; return Math.abs(d) === r && r === 2 && !b.get(String.fromCharCode(s.charCodeAt(0) + Math.sign(d)) + (+s[1] + up)); });
-    if (centre) return done(`It takes space in the centre${opens.length ? ` and lets ${yo} bishop out` : ''}.`);
-    if (shut.length) return done(`It holds the centre, but shuts in ${yo} bishop on ${shut[0]}.`.replace('holds the centre, but shuts', 'de'.includes(m.to[0]) ? 'holds the centre, but shuts' : 'shuts'));
-    if (opens.length) return done(`It lets ${yo} bishop on ${opens[0]} out.`);
-    if ('ah'.includes(m.to[0]) && early) return done('A slow move: it brings no piece out.', { slow: true });
-    if ('cf'.includes(m.to[0]) && '45'.includes(m.to[1])) return done('It goes for the centre from the side.');
+    if (centre) return done(`It puts a pawn in the centre${opens.length ? ` and opens the way for ${yo} bishop` : ''}.`);
+    if (shut.length) return done(`It ${'de'.includes(m.to[0]) ? 'helps control the centre, but it ' : ''}blocks ${yo} bishop on ${shut[0]}.`);
+    if (opens.length) return done(`It opens the way for ${yo} bishop on ${opens[0]}.`);
+    if ('ah'.includes(m.to[0]) && early) return done('This is a slow move. It does not bring out a piece.', { slow: true });
+    if ('cf'.includes(m.to[0]) && '45'.includes(m.to[1])) return done('It helps control the centre from the side.');
   }
   return done('');
 }

@@ -92,9 +92,9 @@ test('ideas: fork, opened line, pinned defender, mate (real positions)', () => {
   const f = L('r7/ppk2R2/8/8/3Pp1b1/N1P1q3/PPKN4/8 b - - 3 35', 'c7b6', ['c7d8'], ['a3c4', 'b6a6', 'c4e3'], 'walked_into_tactic');
   assert.match(f.bad, /fork: the knight attacks your king on b6/) ; assert.equal(f.cue[0], 'Fork');
   const o = L('r2qk1r1/4bp1p/p2p3p/1P1Np3/3nP1b1/3B1N2/PP3PPP/R2Q1RK1 w q - 1 14', 'f3d4', ['d3e2'], ['g4d1', 'f1d1'], 'left_undefended');
-  assert.match(o.bad, /Moving the knight opened the line between their bishop on g4 and your queen on d1/);
+  assert.match(o.bad, /When you moved the knight, you opened the line between their bishop on g4 and your queen on d1/);
   const p = L('4nb1r/ppk2Npp/2n5/2p5/3p4/3P3P/P1RBKPP1/7R b - - 0 19', 'c6b4', ['h8g8'], ['d2b4', 'c7b8'], 'hung_piece');
-  assert.match(p.bad, /pawn on c5 looks like it protects it, but it is pinned/); assert.match(p.good, /rook was under attack on h8/);
+  assert.match(p.bad, /pawn on c5 is pinned, so it can't really protect/); assert.match(p.good, /rook was under attack on h8/);
   assert.match(lessonLine('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', ['d1d8']).good, /can't leave the last row/);
 });
 test('ideas: a plain recapture is not called winning a piece', () => {
@@ -132,7 +132,7 @@ test('practice: the opponent follows the rating of the people you meet', () => {
 test('practice: what the coach says is on the board', () => {
   const T = (line, uci, mine) => tells(at(line), uci, mine).text;
   assert.match(T('e4 e5', 'g1f3', true), /attacks their pawn on e5/); assert.match(T('e4 e5 Nf3', 'b8c6'), /protects their pawn on e5/);
-  assert.match(T('e4 e5 Nf3', 'd7d6'), /protects their pawn on e5|shuts in their bishop on f8/); assert.match(T('e4 e5 Nf3', 'f7f6'), /protects their pawn/);
+  assert.match(T('e4 e5 Nf3', 'd7d6'), /protects their pawn on e5|blocks their bishop on f8/); assert.match(T('e4 e5 Nf3', 'f7f6'), /protects their pawn/);
   assert.match(T('e4 e5 Nf3 Nc6 Bc4 Nf6', 'f3g5', true), /attacks their pawn on f7/); assert.match(T('e4 e5', 'e1e2', true), /can't castle/);
   assert.ok(tells(at('e4 e5 Nf3 Nc6 Bc4'), 'h7h6').slow); assert.deepEqual(todo(START, 'w'), ['bring out 4 more pieces', 'castle']);
 });
@@ -158,11 +158,11 @@ test('ideas: a free queen is called that, and chasing pawns are named (reported 
   const a = lesson({ fen: 'rn2k2r/pppbbppp/3q4/1B1pP3/3Pn3/2N2N2/PPP3PP/R1BQK2R w KQkq - 0 9', uci: 'd1d3', pattern: 'missed_capture', best: { score: { cp: 962 }, pv: ['e5d6', 'e7d6', 'b5d7', 'b8d7'] }, reply: { score: { cp: -97 }, pv: ['d6b4', 'b5d7', 'b8d7'] } });
   assert.match(a.good, /^exd6 wins the queen on d6/); assert.equal(a.bad, null);
   const b = lesson({ fen: 'r2qkb1r/p3pppp/2p2n2/3p4/3P2bP/2N5/PPPQ1PP1/R1B1K1NR b KQkq - 0 9', uci: 'e7e6', pattern: 'lost_pawn', why: 'later', best: { score: { cp: 101 }, pv: ['h7h5'] }, reply: { score: { cp: 156 }, pv: ['f2f3', 'g4h5', 'g2g4', 'f6g4', 'f3g4', 'h5g4'] } });
-  assert.match(b.bad, /pawns chase your bishop: f3, and after Bh5 comes g4/);
+  assert.match(b.bad, /pawns attack your bishop twice: first f3, and after Bh5, g4/);
 });
 test('ideas: forced replies are explained one by one (reported position)', () => {
   const l = lesson({ fen: '5r2/5p2/R5p1/1p1kp3/r7/2P4P/PP4P1/3R2K1 b - - 0 1', uci: 'd5c5', pattern: 'walked_into_tactic', lost: 3, best: { score: { cp: -132 }, pv: ['d5e4'] }, reply: { score: { cp: 803 }, pv: ['b2b4', 'a4b4', 'c3b4', 'c5b4'] } });
-  assert.equal(l.bad, 'b4+ is check and leaves you only 2 moves. Kc4 runs into Rc6 checkmate, and Rxb4 loses the rook to cxb4+.');
+  assert.equal(l.bad, 'b4+ is check, and you have only 2 moves. After Kc4, Rc6 is checkmate; and after Rxb4, cxb4+ takes the rook.');
 });
 test('library: every "not safe" puzzle comes with a reason', () => {
   const L = JSON.parse(fs.readFileSync(new URL('../data/puzzles.json', import.meta.url))); for (const q of L) if (q.kind === 'safe' && !q.calm) assert.ok(lesson(q).bad, q.id);

@@ -35,8 +35,8 @@ export async function playHome(ctx) {
   const seg = (key, list) => { const box = h('div', { class: 'seg', role: 'group' }); const draw = () => box.replaceChildren(...list.map(([v, t]) => h('button', { 'aria-pressed': String(opt[key] === v), onclick: () => { opt[key] = v; keep(); draw(); } }, t))); draw(); return box; };
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Play'),
     saved?.moves?.length ? h('button', { class: 'main wide', style: 'margin-bottom:18px', onclick: () => playFrom(ctx, saved) }, `Continue against ${BOTS.find(b => b.id === saved.bot)?.name}`) : null,
-    h('div', { class: 'opts' }, h('div', {}, h('span', { class: 'lab' }, 'Coach'), seg('coach', [[true, 'On'], [false, 'Off']])), h('div', {}, h('span', { class: 'lab' }, 'You play'), seg('color', [['w', 'White'], ['b', 'Black'], ['r', 'Either']]))),
-    h('ul', { class: 'list' }, BOTS.map(b => h('li', {}, h('button', { class: 'item bot', onclick: () => playFrom(ctx, { bot: b.id, coach: opt.coach, color: opt.color === 'r' ? 'wb'[Math.floor(Math.random() * 2)] : opt.color, moves: [], events: [] }) }, face(b), h('span', { class: 'who' }, h('strong', {}, b.name), h('span', {}, b.about)), S.set.partner === b.id ? h('span', { class: 'tag' }, 'Your pick') : near === b ? h('span', { class: 'tag' }, 'Closest to you') : h('span')))))));
+    h('div', { class: 'opts' }, h('div', {}, h('span', { class: 'lab' }, 'Coach'), seg('coach', [[true, 'On'], [false, 'Off']])), h('div', {}, h('span', { class: 'lab' }, 'You play'), seg('color', [['w', 'White'], ['b', 'Black'], ['r', 'Random']]))),
+    h('ul', { class: 'list' }, BOTS.map(b => h('li', {}, h('button', { class: 'item bot', onclick: () => playFrom(ctx, { bot: b.id, coach: opt.coach, color: opt.color === 'r' ? 'wb'[Math.floor(Math.random() * 2)] : opt.color, moves: [], events: [] }) }, face(b), h('span', { class: 'who' }, h('strong', {}, b.name), h('span', {}, b.about)), S.set.partner === b.id ? h('span', { class: 'tag' }, 'Your choice') : near === b ? h('span', { class: 'tag' }, 'Your level') : h('span')))))));
 }
 
 export async function playFrom(ctx, game) {
@@ -55,8 +55,8 @@ export async function playFrom(ctx, game) {
   function finish(text, resigned) {
     S.store.set('play', null); title(); b.set(ch.fen(), { last: last() }); if (ch.isCheckmate() && ch.turn() !== me) cheer();
     const ev = P.events, kept = ev.filter(e => !e.back).length;
-    tools(talk(text, ev.length ? `I counted ${plural(ev.length, 'costly move')}${ev.length > kept ? `, ${ev.length - kept} taken back` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Ready for another?' : P.coach ? 'No costly moves. Well played.' : 'Turn me on next time and I will point out your costly moves.', { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
-      acts( ev.length ? btn('See them', () => ctx.review({ opponent: bot.name, color: me, analysis: { events: ev }, back: () => ctx.go('play') }), 'main') : null, btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, moves: [], events: [] })), btn('Other bots', () => ctx.go('play'))));
+    tools(talk(text, ev.length ? `You made ${plural(ev.length, 'big mistake')}${ev.length > kept ? ` and took back ${ev.length - kept}` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Do you want to play again?' : P.coach ? 'No big mistakes. Well played.' : 'Next time, turn the coach on. Then I will show you your big mistakes.', { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
+      acts( ev.length ? btn('See my mistakes', () => ctx.review({ opponent: bot.name, color: me, analysis: { events: ev }, back: () => ctx.go('play') }), 'main') : null, btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, moves: [], events: [] })), btn('Other bots', () => ctx.go('play'))));
   }
   function over() {
     if (ch.isCheckmate()) return finish(ch.turn() === me ? `${bot.name} wins by checkmate` : 'Checkmate. You win!'), true;
@@ -72,12 +72,12 @@ export async function playFrom(ctx, game) {
       speak(hint === 1 ? `Look at your ${NAME[ch.get(r.pv[0].slice(0, 2)).type]}.` : `${d.label}. ${d.cap}.`);
     }), P.moves.length > 1 && btn('Take back', () => { if (P.moves.length < 2) return; ch.undo(); ch.undo(); P.moves.splice(-2); save(); yourTurn(); }), btn('Resign', () => { if (confirm('Resign this game?')) finish(`${bot.name} wins`, true); }));
     const speak = (x, extra) => side.replaceChildren(P.coach || hint ? talk(x, null, { extra }) : h('p', { class: 'ask' }, x), row);
-    danger ? speak('Something of yours is in danger. Do you see it?', h('button', { class: 'link', onclick: () => { b.set(fen, { last: last(), hit: danger, onMove: u => moved(fen, u) }); speak(`Your ${NAME[ch.get(danger[0]).type]} can be taken.`); } }, 'Show me')) : speak('Your move');
+    danger ? speak('One of your pieces is in danger. Do you see which one?', h('button', { class: 'link', onclick: () => { b.set(fen, { last: last(), hit: danger, onMove: u => moved(fen, u) }); speak(`Your ${NAME[ch.get(danger[0]).type]} is in danger.`); } }, 'Show me')) : speak('Your move');
   }
   async function moved(fen, u) {
     const next = after(fen, u); b.set(next, { last: sq2(u) });
     if (P.coach && !new Chess(next).isGameOver()) {
-      tools(P.coach ? talk(null, 'Let me see…') : h('p', { class: 'quiet' }, `${bot.name} is thinking…`));
+      tools(P.coach ? talk(null, 'Let me check…') : h('p', { class: 'quiet' }, `${bot.name} is thinking…`));
       try {
         const best = await ref, reply = await eng.eval(next, 80000, true); if (!live()) return;
         const loss = winPct(best.score) - 100 + winPct(reply.score);
@@ -85,8 +85,8 @@ export async function playFrom(ctx, game) {
         if (x) {
           const ev = Object.assign(x.ev, { ply: P.moves.length }); P.events.push(ev); if (x.clear) flash(b.el, 'bad');
           // Without a clear reason he does not interrupt; the move is kept for the look back after the game.
-          if (x.tab.cap === MISSED[ev.pattern]) x.tab.say += ' Take it back and look for it.';
-          if (x.clear) return tools(demo(b, { tabs: [x.tab] }, { live: true, explore: { fen, best: ev.best, engine: () => eng }, lead: MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern] ? x.tab.cap : `Wait. ${x.tab.label}?`, buttons: [btn('Keep it', once(() => commit(u))), btn('↻ Take back', once(() => { ev.back = true; save(); yourTurn(); }), 'main')] }));
+          if (x.tab.cap === MISSED[ev.pattern]) x.tab.say += ' Take your move back and try to find it.';
+          if (x.clear) return tools(demo(b, { tabs: [x.tab] }, { live: true, explore: { fen, best: ev.best, engine: () => eng }, lead: MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern] ? x.tab.cap : `Wait. ${x.tab.label}?`, buttons: [btn('Keep my move', once(() => commit(u))), btn('↻ Take back', once(() => { ev.back = true; save(); yourTurn(); }), 'main')] }));
         }
       } catch { /* engine trouble: just play on without the coach */ }
       if (!live()) return;

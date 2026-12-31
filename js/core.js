@@ -7,22 +7,22 @@ export const RULES_VERSION = 2; // raise when classify() changes, so saved games
 export const COSTLY = 10; // win-chance points lost before a move counts as costly
 
 export const PATTERNS = {
-  hung_piece:   { title: 'Moving onto unsafe squares', short: 'Unsafe squares', habit: 'Before you let go of the piece, ask: what can capture it there?' },
-  bad_trade:    { title: 'Losing trades', short: 'Losing trades', habit: 'Before you capture, count: what do I win, and what do they win back?' },
-  ignored_threat: { title: "Missing your opponent's threat", short: 'Missed threats', habit: 'After every opponent move, ask: what does that move attack?' },
-  left_undefended: { title: 'Leaving a piece undefended', short: 'Undefended pieces', habit: 'Before you move, ask: what was this piece protecting?' },
-  walked_into_tactic: { title: 'Walking into tactics', short: 'Walked into tactics', habit: 'Before you move, look at every check and capture your opponent will have.' },
-  allowed_mate: { title: 'Walking into checkmate', short: 'Allowed mate', habit: 'Before you move, ask: does this give them a dangerous check on my king?' },
-  missed_capture: { title: 'Missing free pieces', short: 'Missed free pieces', habit: 'On every turn, scan their pieces first: is anything undefended?' },
-  missed_tactic: { title: 'Missing your own tactics', short: 'Missed tactics', habit: 'On every turn, check your forcing moves first: checks, captures, threats.' },
-  missed_mate:  { title: 'Missing checkmate', short: 'Missed mate', habit: 'When their king is exposed, look at every check before anything else.' },
-  wrong_capture: { title: 'Missing the right capture', short: 'Missed captures', habit: 'When pieces can be taken, compare every capture before choosing: which one leaves you better off?' },
-  lost_pawn:    { title: 'Giving away pawns', short: 'Dropped pawns', habit: 'Before you move, check your pawns too: which one can they take for free?' },
-  king_exposed: { title: 'Leaving your king open', short: 'Open king', habit: 'Before you move, count the checks they will have. Close the door first.' },
-  passed_pawn:  { title: 'Losing the pawn race', short: 'Pawn races', habit: 'When a pawn is close to queening, count moves: can it be stopped, and who queens first?' },
-  opening:      { title: 'Breaking opening basics', short: 'Opening basics', habit: 'Early on: develop a new piece each move, keep the queen home, castle.' },
-  endgame:      { title: 'Passive endgame play', short: 'Passive endgames', habit: 'In endgames, use your king and push your passed pawns.' },
-  drift:        { title: 'Unsorted mistakes', short: 'Unsorted', habit: 'These cost you, but no clear cause was found. They are never picked as your focus.', noFocus: true },
+  hung_piece:   { title: 'Putting pieces on unsafe squares', short: 'Unsafe squares', habit: 'Before you move a piece, ask: can my opponent take it there?' },
+  bad_trade:    { title: 'Making bad trades', short: 'Bad trades', habit: 'Before you take a piece, count: what do I win, and what can they take back?', what: 'A trade: you take a piece, and they take one of yours back. Pawn = 1 point, knight or bishop = 3, rook = 5, queen = 9.' },
+  ignored_threat: { title: 'Missing your opponent’s threats', short: 'Missed threats', habit: 'After each move your opponent makes, ask: what does it attack now?' },
+  left_undefended: { title: 'Leaving a piece without protection', short: 'Unprotected pieces', habit: 'Before you move a piece, ask: was it protecting something?' },
+  walked_into_tactic: { title: 'Allowing your opponent’s tactics', short: 'Allowed tactics', habit: 'Before you move, look at every check and every capture your opponent can play next.', what: 'A tactic is a short series of moves that wins a piece.' },
+  allowed_mate: { title: 'Allowing checkmate', short: 'Allowed checkmate', habit: 'Before you move, ask: can they now give a dangerous check to my king?' },
+  missed_capture: { title: 'Not taking free pieces', short: 'Missed free pieces', habit: 'On every turn, look at their pieces first: is one of them not protected?' },
+  missed_tactic: { title: 'Missing your own tactics', short: 'Missed tactics', habit: 'On every turn, look at your checks first, then your captures, then your attacks.', what: 'A tactic is a short series of moves that wins a piece.' },
+  missed_mate:  { title: 'Missing checkmate', short: 'Missed checkmate', habit: 'When their king has little protection, look at every check first.' },
+  wrong_capture: { title: 'Choosing the wrong capture', short: 'Wrong captures', habit: 'When you can take in more than one way, compare them all. Which one wins the most?' },
+  lost_pawn:    { title: 'Losing pawns', short: 'Lost pawns', habit: 'Before you move, look at your pawns too: can they take one for free?' },
+  king_exposed: { title: 'Leaving your king unsafe', short: 'Unsafe king', habit: 'Before you move, count the checks your opponent will have. Make your king safe first.' },
+  passed_pawn:  { title: 'Losing the pawn race', short: 'Pawn races', habit: 'When a pawn is close to the last row, count the moves. Can it be stopped? Whose pawn becomes a queen first?', what: 'A pawn race: both sides try to move a pawn to the last row first, to make a new queen.' },
+  opening:      { title: 'Breaking opening rules', short: 'Opening rules', habit: 'At the start: bring out a new piece on each move, do not use your queen early, and castle.' },
+  endgame:      { title: 'Playing endgames too slowly', short: 'Slow endgames', habit: 'When few pieces are left, use your king and push your passed pawns.', what: 'The endgame is the last part of the game, when few pieces are left. A passed pawn has no enemy pawn that can stop it.' },
+  drift:        { title: 'Other mistakes', short: 'Other', habit: 'These moves cost you, but the app found no clear reason. The app never chooses them for your training.', noFocus: true },
 };
 
 // Version 1 filed anything it couldn't name under these. Re-sort them with the current rules.
@@ -222,21 +222,21 @@ export function explain(ev) {
   const lost = NAME[ev.piece];
   const better = b && b !== played ? ` ${b} was better.` : '';
   switch (pattern) {
-    case 'hung_piece': return `${played} put your ${mine} on ${ev.square}, where their ${NAME[rm.piece]} can win it with ${r}.${better}`;
-    case 'bad_trade': return `${played} won a ${NAME[m.captured]}, but ${r} takes your ${mine} back. You come out ${pts(ev.lost)} behind.${better}`;
-    case 'ignored_threat': return `Your ${lost} on ${ev.square} was already under attack, and ${played} didn't deal with it. ${r} wins it.${better}`;
-    case 'left_undefended': return `After ${played}, your ${lost} on ${ev.square} can be taken: ${r} wins it.${better}`;
-    case 'walked_into_tactic': return `${played} allows ${r}, which wins about ${pts(ev.lost)} of material by force: ${sanLine(aFen, reply.pv).join(' ')}.${better}`;
-    case 'allowed_mate': return `${played} lets them force checkmate${ev.mate === 1 ? ` straight away with ${r}` : ` in ${ev.mate}, starting with ${r}`}.${better}`;
-    case 'missed_mate': return ev.mate === 1 ? `You had checkmate in one: ${b}.` : `You had a forced checkmate in ${ev.mate}, starting with ${b}.`;
-    case 'missed_capture': return `Their ${lost} on ${ev.square} could be won. ${b} takes it and comes out ${pts(ev.gain)} ahead.`;
-    case 'missed_tactic': return `${b} started a sequence that wins material: ${sanLine(fen, best.pv).join(' ')}.`;
-    case 'passed_pawn': return ev.side === 'runs' ? `After ${played}, nothing stops ${r}: their passed pawn is on its way.${better}` : ev.side === 'them' ? `After ${played}, one of their pawns gets through and becomes a queen: ${sanLine(aFen, reply.pv, 8).join(' ')}.${better}` : `You could have queened a pawn: ${sanLine(fen, best.pv, 8).join(' ')}.`;
-    case 'king_exposed': return `${played} leaves your king open to a run of checks: ${sanLine(aFen, reply.pv).join(' ')}.${better}`;
-    case 'lost_pawn': return ev.why === 'later' ? `${played} costs you a pawn: ${sanLine(aFen, reply.pv).join(' ')}.${better}` : `After ${played}, they can take your pawn on ${ev.square} with ${r}.${better}`;
-    case 'wrong_capture': return ev.why === 'piece' ? `Taking on ${ev.square} was right, but with the wrong piece. ${b} was the way to do it.` : `You had a better capture: ${b}, taking the ${NAME[ev.piece]} on ${ev.square}.`;
-    case 'opening': return { grab: `${played} grabs a pawn with your queen while they get the attack.`, chased: `${played} lets them push ${r}, which hits your ${NAME[ev.piece]} and gains time.`, queen: `${played} brings your queen out while your knights and bishops are still at home.`, king: `${played} gives up your right to castle.`, castle: `It was time to get your king safe by castling.`, twice: `${played} moves the same ${mine} again while other pieces are still at home.`, edge: `${played} spends a move on the side while your pieces are still at home.` }[ev.why] + better;
-    case 'endgame': return (ev.why === 'king' ? `Your king was needed here.` : `You had a passed pawn ready to run.`) + better;
-    default: return `${played} made your position worse, but no single cause stands out.${better}`;
+    case 'hung_piece': return `${played} put your ${mine} on ${ev.square}. There, their ${NAME[rm.piece]} can win it with ${r}.${better}`;
+    case 'bad_trade': return `You took a ${NAME[m.captured]} with ${played}, but then ${r} takes your ${mine}. In total, you lose ${pts(ev.lost)}.${better}`;
+    case 'ignored_threat': return `Your ${lost} on ${ev.square} was already under attack, and ${played} did not save it. Now ${r} wins it.${better}`;
+    case 'left_undefended': return `After ${played}, your ${lost} on ${ev.square} is not safe: ${r} wins it.${better}`;
+    case 'walked_into_tactic': return `After ${played}, your opponent can win about ${pts(ev.lost)}: ${sanLine(aFen, reply.pv).join(' ')}.${better}`;
+    case 'allowed_mate': return `After ${played}, ${ev.mate === 1 ? `${r} is checkmate` : `they can force checkmate in ${ev.mate} moves, starting with ${r}`}.${better}`;
+    case 'missed_mate': return ev.mate === 1 ? `You could give checkmate in one move: ${b}.` : `You could force checkmate in ${ev.mate} moves, starting with ${b}.`;
+    case 'missed_capture': return `You could win their ${lost} on ${ev.square}. ${b} takes it, and you gain ${pts(ev.gain)}.`;
+    case 'missed_tactic': return `You could win material with ${b}: ${sanLine(fen, best.pv).join(' ')}.`;
+    case 'passed_pawn': return ev.side === 'runs' ? `After ${played}, you can't stop ${r}. Their passed pawn gets closer to becoming a queen.${better}` : ev.side === 'them' ? `After ${played}, one of their pawns becomes a queen: ${sanLine(aFen, reply.pv, 8).join(' ')}.${better}` : `You could turn a pawn into a queen: ${sanLine(fen, best.pv, 8).join(' ')}.`;
+    case 'king_exposed': return `After ${played}, your king is not safe. They can give many checks: ${sanLine(aFen, reply.pv).join(' ')}.${better}`;
+    case 'lost_pawn': return ev.why === 'later' ? `${played} loses a pawn: ${sanLine(aFen, reply.pv).join(' ')}.${better}` : `After ${played}, they can take your pawn on ${ev.square} with ${r}.${better}`;
+    case 'wrong_capture': return ev.why === 'piece' ? `It was right to take on ${ev.square}, but you used the wrong piece. ${b} was better.` : `There was a better capture: ${b} takes the ${NAME[ev.piece]} on ${ev.square}.`;
+    case 'opening': return ({ grab: `${played} takes a pawn with your queen, but then your opponent gets a strong attack.`, chased: `After ${played}, they can play ${r}. It attacks your ${NAME[ev.piece]}, so you must move it again.`, queen: `${played} brings your queen out too early. Bring out your knights and bishops first.`, king: `After ${played}, you can't castle any more.`, castle: `This was a good time to castle and make your king safer.`, twice: `${played} moves the same ${mine} again, but other pieces have not moved yet.`, edge: `${played} does not help your pieces come out. Bring out a new piece first.` }[ev.why] || `${played} was not the best move here.`) + better;
+    case 'endgame': return (ev.why === 'king' ? `Your king should help here.` : `You should push your passed pawn here.`) + better;
+    default: return `${played} made your position worse, but the app found no single clear reason.${better}`;
   }
 }
