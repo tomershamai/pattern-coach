@@ -1,6 +1,8 @@
 // Playing a bot, with a coach that steps in when a move goes wrong.
 import { Chess } from '../vendor/chess.js';
-import { play, uciOf, winPct, classify, threatened, seeSquare, NAME, PATTERNS } from './core.js';
+import { play, uciOf, winPct, classify, threatened, seeSquare, NAME, PATTERNS, drawWhy } from './core.js';
+import { guess, loadNet } from './human.js';
+import { CAST, person } from './practice.js';
 import { BOTS, botMove, epd } from './bot.js';
 import { portrait } from './faces.js';
 import { askKind, shouldAsk } from './pace.js';
@@ -21,7 +23,7 @@ export async function second(eng, fen, u, limit) {
   const next = after(fen, u), best = await eng.eval(fen, 250000, true), rep = await eng.eval(next, 250000, true), loss = winPct(best.score) - 100 + winPct(rep.score);
   if (loss < limit || best.pv[0] === u) return null;
   const ev = { fen, uci: u, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: rep.score, pv: rep.pv }, ...classify(fen, u, best, rep) }, d = fromEvent(ev), tab = d.tabs[0];
-  return { ev, d, tab, clear: tab.said || loss >= 25 };                          // clear: there is something concrete to say
+  return { ev, d, tab, clear: tab.said && !tab.soft || loss >= 25 };                          // clear: there is something concrete to say
 }
 export const partner = ctx => BOTS.find(b => b.id === ctx.S.set.partner) || closest(ctx.analysed(ctx.scoped()).slice(-30)) || BOTS[1];
 export function closest(games) {
@@ -54,16 +56,20 @@ export async function playHome(ctx) {
   const wonBox = await wonList(ctx), topic = ctx.focus(); if (my !== run) return;
   const opt = { color: 'w', coach: true, ask: true, ...(await S.store.get('playopt')) }; if (my !== run) return;
   const keep = () => S.store.set('playopt', opt);
-  let foe = BOTS.some(b => b.id === opt.bot) ? opt.bot : partner(ctx).id;
+  const ready = id => loadNet(CAST[id][0]).catch(() => {});                       // so the bot also plays without a connection later
+  let foe = BOTS.some(b => b.id === opt.bot) ? opt.bot : partner(ctx).id; ready(foe);
   const seg = (key, list) => { const box = h('div', { class: 'seg', role: 'group' }); const draw = () => box.replaceChildren(...list.map(([v, t]) => h('button', { 'aria-pressed': String(opt[key] === v), onclick: () => { opt[key] = v; keep(); draw(); if (key === 'coach') asks.hidden = !v; } }, t))); draw(); return box; };
   const asks = h('div', { hidden: !opt.coach }, h('span', { class: 'lab' }, 'Coach asks questions'), seg('ask', [[true, 'On'], [false, 'Off']]), h('p', { class: 'small quiet', style: 'margin:8px 0 0' }, askKind(topic) === 'chance' ? 'Sometimes the coach asks if you can win a piece. This helps you see your chances in real games.' : 'Sometimes the coach asks if your move is safe, before the move counts. This helps you check your moves in real games.'));
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Play'),
     saved?.moves?.length ? h('button', { class: 'main wide', style: 'margin-bottom:18px', onclick: () => playFrom(ctx, saved) }, `Continue against ${BOTS.find(b => b.id === saved.bot)?.name}`) : null,
-    h('div', { class: 'opts foe' }, h('span', { class: 'lab' }, 'Your opponent'), drop({ label: 'Your opponent', list: BOTS.map(b => [b.id, b.name + (near === b ? ' (your level)' : ''), b.about]), art: id => portrait(id, 48), now: () => foe, pick: id => { foe = opt.bot = id; keep(); } }),
+    h('div', { class: 'opts foe' }, h('span', { class: 'lab' }, 'Your opponent'), drop({ label: 'Your opponent', list: BOTS.map(b => [b.id, b.name + (near === b ? ' (your level)' : ''), b.about]), art: id => portrait(id, 48), now: () => foe, pick: id => { foe = opt.bot = id; keep(); ready(id); } }),
       h('button', { class: (saved?.moves?.length ? '' : 'main ') + 'wide', style: 'margin-top:12px', onclick: () => playFrom(ctx, { bot: foe, coach: opt.coach, ask: opt.ask, color: opt.color === 'r' ? 'wb'[Math.floor(Math.random() * 2)] : opt.color, moves: [], events: [] }) }, 'Start a new game')),
     h('div', { class: 'opts' }, h('div', {}, h('span', { class: 'lab' }, 'Coach'), seg('coach', [[true, 'On'], [false, 'Off']])), asks, h('div', {}, h('span', { class: 'lab' }, 'You play'), seg('color', [['w', 'White'], ['b', 'Black'], ['r', 'Random']]))),
     wonBox));
 }
+
+// The bots play what people of their level play. Without the network file (first start with no connection) the engine helps out.
+const human = async (bot, moves, fen, eng) => person(bot.id, guess(await loadNet(CAST[bot.id][0]), moves), fen, eng);
 
 export async function playFrom(ctx, game) {
   const { S } = ctx, my = ++run, live = () => my === run, eng = ctx.engine(), bot = BOTS.find(b => b.id === game.bot) || BOTS[1], me = game.color;
@@ -74,25 +80,27 @@ export async function playFrom(ctx, game) {
   if (P.ask === undefined) S.store.get('playopt').then(x => { P.ask = x?.ask !== false; });
   const asked = right => { since = 0; stat.n++; if (right) stat.ok++; log = [...log, right].slice(-40); S.store.set('asks', log); };
   let book = null, ref = null; loadBook().then(x => { book = x; title(); }).catch(() => {});
-  const openingName = () => { if (!book) return ''; const c = new Chess(); let n = ''; for (const u of P.moves.slice(0, 14)) { play(c, u); n = book.names[epd(c.fen())] || n; } return n; };
-  const title = () => { count(); name.classList.toggle('thinks', ch.turn() !== me && !ch.isGameOver()); name.replaceChildren(h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name)), h('span', { class: 'quiet small' }, openingName())); };
+  const openingName = () => { if (!book) return ''; const c = new Chess(); let n = ''; for (const u of P.moves.slice(0, 14)) { play(c, u); n = book.names[epd(c.fen())] || n; } return n.replace(/Defense/g, 'Defence'); };
+  const title = () => { count(); name.classList.toggle('thinks', ch.turn() !== me && !ch.isGameOver()); name.replaceChildren(h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name)), h('span', { class: 'quiet small' }, openingName()), P.moves.length > 1 ? h('button', { class: 'link small', onclick: movesBox }, 'Moves') : null); };
+  function movesBox() { const l = ch.history(), d = h('dialog', { class: 'breathe movebox', 'aria-label': 'Moves', onclick: e => { if (e.target === d) d.close(); }, onclose: () => d.remove() }, h('h2', {}, 'Moves'), h('ol', {}, Array.from({ length: Math.ceil(l.length / 2) }, (_, i) => h('li', {}, h('span', {}, l[2 * i]), h('span', {}, l[2 * i + 1] || '')))), h('button', { class: 'main wide', onclick: () => d.close() }, 'Close')); document.body.append(d); d.showModal(); d.querySelector('ol').scrollTop = 1e6; }
   const save = () => S.store.set('play', { bot: bot.id, color: me, coach: P.coach, ask: P.ask, moves: P.moves, events: P.events, base, won: P.won });
   const last = () => P.moves.length ? sq2(P.moves.at(-1)) : undefined;
   const tools = (...x) => side.replaceChildren(...x.flat().filter(Boolean));
   const btn = (t, f, c) => h('button', { onclick: f, class: c }, t);
 
-  function finish(text, resigned) {
+  function finish(text, resigned, why) {
     S.store.set('play', null); title(); b.set(ch.fen(), { last: last() }); if (ch.isCheckmate() && ch.turn() !== me) cheer();
     const mated = ch.isCheckmate() && ch.turn() !== me; if (P.moves.length - base >= 16 || mated) ctx.did('game');
     if (P.won && mated) S.store.get('won').then(x => S.store.set('won', { ...x, [P.won.id]: Date.now() }));
     const checks = stat.n ? ` The coach asked you ${plural(stat.n, 'question')}. You got ${stat.ok} right.` : '';
     const ev = P.events, kept = ev.filter(e => !e.back).length;
-    tools(talk(P.won && mated ? 'This time you won it!' : text, (ev.length ? `You made ${plural(ev.length, 'big mistake')}${ev.length > kept ? ` and took back ${ev.length - kept}` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Do you want to play again?' : P.coach ? 'No big mistakes. Well played.' : 'Next time, turn the coach on. Then I will show you your big mistakes.') + checks, { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
-      acts( ev.length ? btn('See my mistakes', () => ctx.review({ opponent: bot.name, color: me, analysis: { events: ev }, back: () => ctx.go('play') }), 'main') : null, P.won ? mated ? null : btn('Try again', () => playFrom(ctx, { ...P, moves: P.moves.slice(0, base), events: [] })) : btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, ask: P.ask, moves: [], events: [] })), btn(P.won ? 'More games' : 'Other bots', () => ctx.go('play'))));
+    tools(talk(P.won && mated ? 'This time you won it!' : text, (why ? why + ' ' : '') + (ev.length ? `You made ${plural(ev.length, 'big mistake')}${ev.length > kept ? ` and took back ${ev.length - kept}` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Do you want to play again?' : P.coach ? 'No big mistakes. Well played.' : 'Next time, turn the coach on. Then I will show you your big mistakes.') + checks, { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
+      acts( ev.length ? btn('See my mistakes', () => ctx.review(record()), 'main') : null, P.moves.length > 1 ? btn('Replay', () => ctx.replay(record(), P.moves.length)) : null, P.won ? mated ? null : btn('Try again', () => playFrom(ctx, { ...P, moves: P.moves.slice(0, base), events: [] })) : btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, ask: P.ask, moves: [], events: [] })), btn(P.won ? 'More games' : 'Other bots', () => ctx.go('play'))));
   }
+  const record = () => ({ opponent: bot.name, color: me, pgn: ch.pgn(), analysis: { events: P.events }, back: () => ctx.go('play'), result: ch.isCheckmate() ? ch.turn() === me ? 'loss' : 'win' : ch.isGameOver() ? 'draw' : null });
   function over() {
     if (ch.isCheckmate()) return finish(ch.turn() === me ? `${bot.name} wins by checkmate` : 'Checkmate. You win!'), true;
-    if (ch.isDraw() || ch.isStalemate() || ch.isThreefoldRepetition()) return finish('Draw'), true; return false;
+    if (ch.isDraw() || ch.isStalemate() || ch.isThreefoldRepetition()) return finish('Draw', false, drawWhy(ch, me)), true; return false;
   }
   function yourTurn() {
     if (over()) return; const fen = ch.fen(); ref = eng.eval(fen, 80000, true); ref.catch(() => {});
@@ -136,7 +144,7 @@ export async function playFrom(ctx, game) {
           // Without a clear reason he does not interrupt; the move is kept for the look back after the game.
           if (x.tab.cap === MISSED[ev.pattern]) x.tab.say += ' Take your move back and try to find it.';
           const missed = MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern], explain = lead => tools(demo(b, { tabs: [x.tab] }, { live: true, explore: { fen, best: ev.best, engine: () => eng }, lead, buttons: [btn('Keep my move', once(() => commit(u))), btn('↻ Take back', once(() => { ev.back = true; save(); yourTurn(); }), 'main')] }));
-          if (x.clear && x.tab.said && !missed && P.ask !== false && kind === 'danger' && P.moves.length >= 4 && shouldAsk({ real: true, since, log })) return check(u, x.tab.label, x, explain);
+          if (x.clear && x.tab.said && !x.tab.soft && !missed && P.ask !== false && kind === 'danger' && P.moves.length >= 4 && shouldAsk({ real: true, since, log })) return check(u, x.tab.label, x, explain);
           if (x.clear) { since++; return explain(missed ? x.tab.cap : `Wait. ${x.tab.label}?`); }
         }
         since++;
@@ -154,7 +162,7 @@ export async function playFrom(ctx, game) {
   async function botTurn() {
     if (over()) return; b.set(ch.fen(), { last: last() }); tools(P.coach ? talk(null, `${bot.name} is thinking…`) : h('p', { class: 'quiet' }, `${bot.name} is thinking…`));
     const wait = new Promise(r => setTimeout(r, 550)); let u;
-    try { u = await botMove(ch.fen(), bot, eng, { book: book?.book }); } catch { return live() && tools(h('div', { class: 'err' }, 'The chess engine stopped. Reload the page; your game is saved.')); }
+    try { u = await human(bot, P.moves, ch.fen(), eng).catch(() => botMove(ch.fen(), bot, eng, { book: book?.book })); } catch { return live() && tools(h('div', { class: 'err' }, 'The chess engine stopped. Reload the page; your game is saved.')); }
     await wait; if (!live()) return; play(ch, u); P.moves.push(u); save(); title(); yourTurn();
   }
   title(); ch.turn() === me ? yourTurn() : botTurn();

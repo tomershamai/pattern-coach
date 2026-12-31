@@ -5,10 +5,10 @@ import { winPct, play, VAL } from './core.js';
 
 export const BOTS = [
   { id: 'pip', name: 'Crumb', about: 'New to chess. Makes many mistakes', temp: 12, slip: .38, rate: 19 },
-  { id: 'dana', name: 'Waffles', about: 'Takes pieces, then forgets to protect them', temp: 8, slip: .24, rate: 11 },
-  { id: 'omri', name: 'Moss', about: 'Plays slowly and safely. Sometimes falls asleep', temp: 6, slip: .14, rate: 9 },
-  { id: 'noa', name: 'Swipe', about: 'Takes every piece you do not protect', temp: 4, slip: .06, rate: 7.7 },
-  { id: 'viktor', name: 'Madame Quill', about: 'Makes few mistakes, and sees yours', temp: 2, slip: .015, rate: 3.5 },
+  { id: 'dana', name: 'Waffles', about: 'Plays like many beginners', temp: 8, slip: .24, rate: 11 },
+  { id: 'omri', name: 'Moss', about: 'A little more careful', temp: 6, slip: .14, rate: 9 },
+  { id: 'noa', name: 'Swipe', about: 'Sees many of your mistakes', temp: 4, slip: .06, rate: 7.7 },
+  { id: 'viktor', name: 'Madame Quill', about: 'Makes few mistakes', temp: 2, slip: .015, rate: 3.5 },
   { id: 'stone', name: 'Gravel', about: 'The strongest one. Very hard to beat', temp: 0, slip: 0 },
 ];
 export const epd = fen => fen.split(' ').slice(0, 4).join(' ');

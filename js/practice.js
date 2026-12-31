@@ -2,7 +2,7 @@
 // The opponent's moves come from human.js (what people of that rating play) and from your own games,
 // never from Stockfish. Stockfish only judges your moves. Everything here is plain logic; the screen is practice-view.js.
 import { Chess } from '../vendor/chess.js';
-import { NAME, VAL, play, uciOf, other, flipTurn, seeSquare } from './core.js';
+import { NAME, VAL, play, uciOf, other, flipTurn, seeSquare, winPct } from './core.js';
 import { steps, head } from './openings.js';
 
 export const key = fen => fen.split(' ').slice(0, 4).join(' ');
@@ -13,7 +13,14 @@ export const toLichess = r => Math.round(r < 800 ? 1150 - (800 - r) * .75 : r < 
 const NETS = [1100, 1300, 1500, 1700, 1900];
 // Below the weakest network, people's choices are more scattered. 1.25 fitted best on 958 moves by real opponents rated 340 to 430.
 // Chosen characters: network and how scattered its choices are. Strength was checked by letting each play itself (costly moves per 100).
-export const CAST = { pip: [1100, 2.2], dana: [1100, 1.25], omri: [1300, .6], noa: [1500, .6], viktor: [1700, .3], stone: [1900, .2] };
+// Third: how often a character looks again for a blunder before moving. Fourth: how unlikely a move may be.
+export const CAST = { pip: [1100, 2.2, 0, .07], dana: [1100, 1.25, 0], omri: [1300, .8, 0], noa: [1500, .6, .25], viktor: [1700, .4, .75], stone: [1900, .3, 1] };
+// A human-like choice, without the moves that lose something, when the character looks twice.
+export async function person(id, people, fen, engine, rnd = Math.random) {
+  const [, temp, care, low] = CAST[id]; let l = people;
+  if (rnd() < care) { const v = await engine.moves(fen, 24, 30000), top = v.length ? winPct(v[0].score) : 0, ok = new Set(v.filter(x => top - winPct(x.score) < (id === 'stone' ? 4 : 8)).map(x => x.uci)), k = people.filter(m => ok.has(m.uci)); if (k.length) l = k; else if (v[0]) return v[0].uci; }
+  return reply({ fen, people: l, temp, low, rnd }).uci;
+}
 export function level(games, pick) {
   if (CAST[pick]) return { rating: null, pick, net: CAST[pick][0], temp: CAST[pick][1] };
   const r = [...games].sort((a, b) => b.endTime - a.endTime).slice(0, 20).map(g => +g.oppRating).filter(x => x > 0);
@@ -48,13 +55,13 @@ const pickBy = (a, w, rnd) => { let t = a.reduce((s, x) => s + w(x), 0) * rnd();
 //   people  [{ uci, san, p }] from human.js      own   { uci: times met in your own games }
 //   book    course replies here                  mode  'book' stays in the course, 'leave' leaves it, 'free' anything natural
 //   seen    { "position uci": 'ok' | 'bad' } so you meet new problems, and the ones that went wrong again
-export function reply({ fen, people, own = {}, book = [], mode = 'free', temp = 1, seen = {}, rnd = Math.random }) {
+export function reply({ fen, people, own = {}, book = [], mode = 'free', temp = 1, seen = {}, rnd = Math.random, low = .12 }) {
   const n = Object.values(own).reduce((a, b) => a + b, 0), share = n / (n + 6), k = key(fen);
   let list = people.map(m => ({ ...m, p: Math.pow(m.p, 1 / temp) })); const z = list.reduce((a, m) => a + m.p, 0);
   list = list.map(m => ({ ...m, met: own[m.uci] || 0, book: book.some(b => b.uci === m.uci), p: (1 - share) * m.p / z + (n ? share * (own[m.uci] || 0) / n : 0) }));
   if (mode === 'book' && book.length) { const b = list.filter(m => m.book); return pickBy(b, m => m.p + .02, rnd); }
   let pool = mode === 'leave' ? list.filter(m => !m.book) : list; if (!pool.length) pool = list;
-  const top = Math.max(...pool.map(m => m.p)); pool = pool.filter(m => m.p >= Math.max(.03, top * .12) || m.p === top);   // nothing far-fetched
+  const top = Math.max(...pool.map(m => m.p)); pool = pool.filter(m => m.p >= Math.max(low / 4, top * low) || m.p === top);   // nothing far-fetched
   return pickBy(pool, m => m.p * (mode === 'leave' ? { ok: .25, bad: 2 }[seen[k + ' ' + m.uci]] || 1 : 1), rnd);
 }
 

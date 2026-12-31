@@ -99,7 +99,7 @@ test('ideas: fork, opened line, pinned defender, mate (real positions)', () => {
 });
 test('ideas: a plain recapture is not called winning a piece', () => {
   const l = lesson({ fen: 'rn1qkb1r/ppp2ppp/3p1nb1/4p3/2B1P1P1/2N2N1P/PPPP1P2/R1BQK2R w KQkq - 1 7', uci: 'f3g5', pattern: 'lost_pawn', best: { score: { cp: 66 }, pv: ['d2d3'] }, reply: { score: { cp: 166 }, pv: ['h7h6', 'g5f3', 'f6e4', 'c3e4', 'g6e4'] } });
-  assert.equal(l.bad, null);
+  assert.ok(l.soft && !/wins|take/.test(l.bad));
 });
 test('ideas: en passant does not break the explanation', () => {
   assert.ok(lesson({ fen: '4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1', uci: 'e2e4', pattern: 'lost_pawn', best: { score: { cp: 0 }, pv: ['e1d2'] }, reply: { score: { cp: 100 }, pv: ['d4e3'] } }));
@@ -228,4 +228,20 @@ test('ratings come from Chess.com, or from a newer loaded game', () => {
   assert.deepEqual(ratingsOf([{ timeClass: 'blitz', rating: 393, endTime: 90 }], k), [['blitz', 410], ['rapid', 395], ['bullet', 155]]);
   assert.deepEqual(ratingsOf([{ timeClass: 'blitz', rating: 418, endTime: 120 }], k)[0], ['blitz', 418]);
   assert.deepEqual(ratingsOf([{ timeClass: 'blitz', rating: 393, endTime: 90 }]), [['blitz', 393]]);
+});
+
+test('files: every import exists, and every file is kept for offline use', () => {
+  const dir = new URL('../js/', import.meta.url), L = fs.readdirSync(dir), src = Object.fromEntries(L.map(f => [f, fs.readFileSync(new URL(f, dir), 'utf8')])), sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const out = t => new Set([...t.matchAll(/export (?:async )?(?:const|let|function|class) (\w+)/g)].map(m => m[1]).concat([...t.matchAll(/^export const (.*)$/gm)].flatMap(m => [...m[1].matchAll(/(?:^|, )(\w+) = /g)].map(x => x[1])), [...t.matchAll(/export \{([^}]*)\}/g)].flatMap(m => m[1].split(',').map(x => x.trim().split(' as ').pop()))));
+  for (const f of L) { assert.ok(sw.includes(`'js/${f}'`), `${f} is missing in sw.js`); for (const [, names, from] of src[f].matchAll(/import \{([^}]*)\} from '\.\/([\w-]+\.js)'/g)) for (const n of names.split(',').map(x => x.trim().split(' as ')[0]).filter(Boolean)) assert.ok(out(src[from]).has(n), `${f} imports ${n}, but ${from} does not export it`); }
+});
+import { ENDGAMES } from '../js/endgames.js';
+import { PLANS } from '../js/plans.js';
+test('endgames and plans: moves are legal, and nothing is missing', () => {
+  for (const e of ENDGAMES) { const c = new Chess(); for (const s of e.show) { if (s.fen) c.load(s.fen); for (const m of (s.m || '').split(' ').filter(Boolean)) assert.equal(c.move(m).san, m, `${e.id} ${m}`); } assert.ok(e.play.length); }
+  for (const c of COURSES) assert.equal(PLANS[c.id].length, c.lines.length, c.id);
+});
+test('coach: both halves of a trade are named', () => {
+  const l = lesson({ fen: '2k5/ppp4p/5q1r/2B2p2/4p3/2P2n1Q/PP3PPP/3R1R1K w - - 8 25', uci: 'h3h6', pattern: 'bad_trade', best: { score: { cp: 100 }, pv: ['g2f3'] }, reply: { score: { cp: 500 }, pv: ['f6h6'] } });
+  assert.match(l.bad, /You take a rook, but then Qxh6 takes your queen/);
 });

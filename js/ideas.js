@@ -1,20 +1,20 @@
 // The "why" behind a move. Every sentence is derived from the board or the engine line; if nothing
 // can be proven, it says so instead of guessing.
 import { Chess } from '../vendor/chess.js';
-import { VAL, NAME, PATTERNS, play, other, uciOf, seeSquare, gainOf, flipTurn, isPassed, isEndgame } from './core.js';
+import { VAL, NAME, PATTERNS, play, other, uciOf, seeSquare, gainOf, flipTurn, isPassed, isEndgame, winPct } from './core.js';
 
 export const CUES = {
   fork: ['Fork', 'A fork is one piece that attacks two pieces at the same time. Usually only one of them can be saved. Knights and queens do this most often, and many forks start with a check.', 'One piece attacks two pieces.', 'fork'],
   discovered: ['Discovered attack', 'One piece moves away, and now the piece behind it attacks. Look for a bishop, rook or queen that has one piece standing in front of its target.', 'One piece moves away, and the piece behind it attacks.', 'discovered'],
   skewer: ['Skewer', 'Two pieces stand on one line. The front piece must move away, and then the piece behind it can be taken. Be careful when your king or queen stands in front of another piece.', 'The front piece moves, and the back piece is lost.', 'skewer'],
-  defender: ['Removing the protector', 'First take the piece that protects, or make it move away. Then take the piece it was protecting. Ask: what protects this piece, and can I remove it?', 'Remove the protector, then take.', 'defender'],
+  defender: ['Removing the protector (the defender)', 'First take the piece that protects, or make it move away. Then take the piece it was protecting. Ask: what protects this piece, and can I remove it?', 'Remove the protector, then take.', 'defender'],
   pinned: ['Pinned piece', 'A pinned piece can not move away, because a more important piece stands behind it. So it does not really protect anything. Check that your protector can move.', 'A pinned piece does not protect.', 'pinned'],
-  loose: ['Unprotected piece', 'A piece that nothing protects can be taken for free. On every turn, look for unprotected pieces, yours and theirs.', 'Nothing protects it, so it can be taken.', 'loose'],
+  loose: ['Unprotected piece (a hanging piece)', 'A piece that nothing protects can be taken for free. On every turn, look for unprotected pieces, yours and theirs.', 'Nothing protects it, so it can be taken.', 'loose'],
   cheap: ['Attacked by a smaller piece', 'Protection does not help when the attacker is worth less. If a pawn takes your knight, you lose more than you win back. So always ask: what attacks this piece?', 'A small piece can take a bigger one.', 'cheap'],
-  count: ['Counting', 'Count the pieces that attack the square, and the pieces that protect it. If more pieces attack it, the piece there is not safe.', 'More attackers than protectors.', 'count'],
-  backrank: ['Checkmate on the last row', 'The king can not leave the last row, because its own pawns stand in front of it. Then one check on that row can be checkmate. Move one of these pawns early, so the king has a way out.', 'The king can not leave the last row.', 'backrank'],
+  count: ['Counting', 'Count the pieces that attack the square, and the pieces that protect it. If more pieces attack it, the piece there is not safe.', 'More attackers than protectors (defenders).', 'count'],
+  backrank: ['Checkmate on the last row (back-rank mate)', 'The king can not leave the last row, because its own pawns stand in front of it. Then one check on that row can be checkmate. Move one of these pawns early, so the king has a way out.', 'The king can not leave the last row.', 'backrank'],
   mate: ['Checkmate', 'Look at the squares around the king. Which ones can it still go to? If there are none, one safe check is checkmate.', 'Check, and the king has no safe square.', 'mate'],
-  chase: ['Attack to win a free move', 'When you attack a piece, your opponent must answer. That gives you a free move. Choose moves that attack something, and avoid squares where a pawn can attack your piece.', 'Attack something, and they must answer.', 'chase'],
+  chase: ['Attack to win a free move (a tempo)', 'When you attack a piece, your opponent must answer. That gives you a free move. Choose moves that attack something, and avoid squares where a pawn can attack your piece.', 'Attack something, and they must answer.', 'chase'],
   clear: ['Opening a line', 'Sometimes a piece stands between your piece and its target. Look for a capture or a check that makes that piece move away.', 'Make the blocking piece move away.', 'clear'],
   promo: ['Passed pawn', 'A passed pawn has no enemy pawn that can stop it. It gets stronger with every step. Stop their passed pawn early, and push your own.', 'Push yours, and stop theirs early.', 'promo'],
 };
@@ -35,7 +35,7 @@ export function whyLoose(ch, uci, who) {
   if (!back.length) {
     const g = guards.map(q => [q, ch.get(q).type]), only = g.length === 1;
     if (g.every(x => x[1] === 'k')) return { cue: 'count', text: `only ${who(O)} king protects it, and the king can't take back, because another piece attacks that square`, short: `The king can't take back` };
-    if (c.inCheck()) return { cue: 'loose', text: `the capture also gives check, and nothing can take back`, short: 'It takes and gives check' };
+    if (c.inCheck()) return { cue: 'loose', text: `the capture also gives check, so ${who(O) === 'your' ? 'you' : 'they'} can't take back immediately`, short: 'It takes and gives check' };
     const p = g.find(x => x[1] !== 'k');
     return { cue: 'pinned', text: only ? `${who(O)} ${NAME[p[1]]} on ${p[0]} is pinned, so it can't really protect the ${NAME[v.type]}` : `the pieces that protect it are pinned, so they can't take back`, short: `The ${NAME[p[1]]} is pinned`, extra: p[0] };
   }
@@ -49,7 +49,7 @@ function mateIdea(fen, uci, who) {
   const k = pieces(c, O).find(p => p.type === 'k').square, home = O === 'w' ? '1' : '8', [kx, ky] = xy(k);
   if (k[1] === home && m.to[1] === home && 'rq'.includes(m.piece)) {
     const front = [-1, 0, 1].map(d => sq(kx + d, ky + (O === 'w' ? 1 : -1))).filter(Boolean);
-    if (front.every(q => c.get(q)?.color === O)) return { cue: 'backrank', text: `${m.san} is checkmate. ${cap(who(O))} king on ${k} can't leave the last row, because its own pieces block the way.`, short: 'Checkmate on the last row', hit: [k], arrows: [m.from + m.to] };
+    if (front.every(q => c.get(q)?.color === O)) return { cue: 'backrank', text: `${m.san} is checkmate. ${cap(who(O))} king on ${k} can't leave the last row (the back rank), because its own pieces block the way.`, short: 'Checkmate on the last row', hit: [k], arrows: [m.from + m.to] };
   }
   const near = Math.max(Math.abs(xy(m.to)[0] - kx), Math.abs(xy(m.to)[1] - ky)) === 1, help = c.attackers(m.to, S).filter(q => q !== m.to);
   if (near && help.length) return { cue: 'mate', text: `${m.san} is checkmate. The king can't take the ${NAME[c.get(m.to).type]}, because ${who(S)} ${NAME[c.get(help[0]).type]} on ${help[0]} protects it. The king has no safe square.`, short: 'Checkmate', hit: [k], arrows: [m.to + k, help[0] + m.to] };
@@ -67,6 +67,8 @@ function scan(fen, pv, who) {
   for (const u of pv) { try { mv.push(play(ch, u)); at.push(ch.fen()); } catch { break; } }
   for (let i = 0; i < mv.length; i += 2) if (mv[i].san.endsWith('#')) { const x = mateIdea(at[i], uciOf(mv[i]), who); if (x) return { ...x, step: i }; }
   const takes = (i, s) => mv[i] && mv[i].captured && mv[i].to === s;
+  // The capture on step k really wins something: the piece that takes is not simply taken back.
+  const nets = k => mv[k]?.captured && gainOf(new Chess(at[k]), uciOf(mv[k])) >= 2;
   const first = mv[0], B0 = new Chess(fen);
   if (first?.captured && VAL[first.captured] >= 3 && gainOf(B0, uciOf(first)) >= Math.max(3, VAL[mv[2]?.captured] || 0)) { const w = whyLoose(B0, uciOf(first), who); return { cue: w.cue, step: 0, pre: true, text: `${first.san} wins the ${NAME[first.captured]} on ${first.to}, because ${w.text}.`, short: w.short, hit: [first.to], arrows: w.all ? w.all.map(q => q + first.to) : [first.from + first.to] }; }
   for (let i = 0; i < Math.min(mv.length, 5); i += 2) {
@@ -77,7 +79,7 @@ function scan(fen, pv, who) {
       if (t.type === 'p' || !between(s.square, t.square).includes(m.from)) continue;
       if (!a.attackers(t.square, S).includes(s.square) || b.attackers(t.square, S).includes(s.square)) continue;
       const wins = [i + 2, i + 4].some(k => mv[k]?.from === s.square && takes(k, t.square));
-      if (wins || (t.type === 'k' && [i, i + 2].some(k => mv[k]?.captured && mv[k].captured !== 'p'))) return { cue: 'discovered', step: i, text: `${m.san} opens a line. Now ${P} ${nm(s)} attacks ${T} ${nm(t)}.${m.captured ? ` The ${NAME[m.piece]} also takes a ${NAME[m.captured]}.` : ''}`, short: `Now the ${NAME[s.type]} attacks the ${NAME[t.type]}`, hit: [t.square], arrows: [s.square + t.square] };
+      if (wins || (t.type === 'k' && [i, i + 2].some(k => mv[k]?.captured && mv[k].captured !== 'p'))) return { cue: 'discovered', step: i, text: `${m.san} opens a line. Now ${P} ${nm(s)} attacks ${T} ${nm(t)}.${m.captured ? ` The ${NAME[m.piece]} also takes a ${NAME[m.captured]}.` : ''}${t.type === 'k' && next?.captured && next.captured !== 'p' && nets(i + 2) ? ` ${T === 'your' ? 'You' : 'They'} must answer the check first, and then ${next.san} takes the ${NAME[next.captured]}.` : ''}`, short: `Now the ${NAME[s.type]} attacks the ${NAME[t.type]}`, hit: [t.square], arrows: [s.square + t.square] };
     }
     // Fork: the piece that moved hits two things, and the line really wins one of them.
     const hit = pieces(a, O).filter(t => t.type !== 'p' && a.attackers(t.square, S).includes(m.to) && (t.type === 'k' || VAL[t.type] > VAL[a.get(m.to).type] || !a.attackers(t.square, O).length));
@@ -91,11 +93,11 @@ function scan(fen, pv, who) {
       if (f && path.includes(ans.from) && (f.type === 'k' || VAL[f.type] > VAL[a.get(m.to).type])) return { cue: 'skewer', step: i, text: `${m.san} is a skewer: ${T} ${NAME[f.type]} on ${ans.from} must move, and then the ${NAME[next.captured]} behind it on ${next.to} can be taken.`, short: `Skewer: the ${NAME[next.captured]} is lost`, hit: [ans.from, next.to], arrows: [m.to + next.to] };
     }
     // The protector is taken, or dragged away.
-    if (next?.captured && next.captured !== 'p' && next.to !== m.to && b.get(next.to)?.color === O) {
+    if (next?.captured && next.captured !== 'p' && next.to !== m.to && b.get(next.to)?.color === O && nets(i + 2)) {
       if (m.captured && b.attackers(next.to, O).includes(m.to)) return { cue: 'defender', step: i, text: `${m.san} takes the ${NAME[m.captured]} that was protecting ${T} ${NAME[next.captured]} on ${next.to}. Next, ${next.san} takes the ${NAME[next.captured]}.`, short: `The ${NAME[m.captured]} was protecting the ${NAME[next.captured]}`, hit: [next.to], arrows: [next.from + next.to] };
       if (ans && a.attackers(next.to, O).includes(ans.from) && !new Chess(at[i + 2]).attackers(next.to, O).includes(ans.to) && a.get(ans.from).type !== 'k') return { cue: 'defender', step: i, text: `After ${m.san}, ${T} ${NAME[ans.piece]} moves and no longer protects the ${NAME[next.captured]} on ${next.to}. Next, ${next.san} takes the ${NAME[next.captured]}.`, short: `The ${NAME[next.captured]} loses its protector`, hit: [next.to], arrows: [ans.from + next.to] };
     }
-    if (ans && next?.captured && next.captured !== 'p' && next.to !== m.to && between(next.from, next.to).includes(ans.from) && b.get(next.from)?.color === S) return { cue: 'clear', step: i, text: `After ${m.san}, ${T} ${NAME[ans.piece]} leaves ${ans.from}. That opens the line for ${P} ${NAME[next.piece]}. Next, ${next.san} takes the ${NAME[next.captured]}.`, short: `The line opens for the ${NAME[next.piece]}`, hit: [next.to], arrows: [next.from + next.to] };
+    if (ans && next?.captured && next.captured !== 'p' && next.to !== m.to && nets(i + 2) && between(next.from, next.to).includes(ans.from) && b.get(next.from)?.color === S) return { cue: 'clear', step: i, text: `After ${m.san}, ${T} ${NAME[ans.piece]} leaves ${ans.from}. That opens the line for ${P} ${NAME[next.piece]}. Next, ${next.san} takes the ${NAME[next.captured]}.`, short: `The line opens for the ${NAME[next.piece]}`, hit: [next.to], arrows: [next.from + next.to] };
     // Plain win of a piece.
     if (m.captured && VAL[m.captured] >= 3 && gainOf(b, uciOf(m)) >= 2 && !(i && mv[i - 1].captured)) { const w = whyLoose(b, uciOf(m), who); return { cue: w.cue, step: i, pre: true, text: `${m.san} wins the ${NAME[m.captured]} on ${m.to}, because ${w.text}.`, short: w.short, hit: [m.to], arrows: w.all ? w.all.map(q => q + m.to) : [m.from + m.to] }; }
     if (m.promotion) return { cue: 'promo', step: i, text: `${m.san} turns the pawn into a new ${NAME[m.promotion]}.`, short: 'The pawn reaches the last row', hit: [m.to], arrows: [m.from + m.to] };
@@ -151,12 +153,15 @@ export function forced(fen, pv) {
 // Why the played move fails.
 export function whyBad(ev) {
   const b = new Chess(ev.fen), me = b.turn(), w = who(me), a = new Chess(ev.fen), m = play(a, ev.uci), r = ev.reply.pv[0]; if (!r) return null;
-  if (['missed_capture', 'missed_tactic', 'missed_mate', 'wrong_capture', 'endgame'].includes(ev.pattern) || ev.side === 'you') return null;
+  if (['missed_capture', 'missed_tactic', 'missed_mate', 'wrong_capture', 'endgame'].includes(ev.pattern) ) return null;
+  if (ev.side === 'you') return ev.best.pv.some(u => u[4]) ? { text: `Your pawn could reach the last row and become a new piece. After ${m.san} you lose this chance.`, cue: 'promo', show: null } : null;
   const idea = findIdea(a.fen(), ev.reply.pv, w), rm = play(new Chess(a.fen()), r), out = [];
   if (['hung_piece', 'left_undefended', 'ignored_threat', 'bad_trade'].includes(ev.pattern)) {
     const c = whatChanged(ev, r.slice(2, 4), w), l = whyLoose(a, r, w);
     if (c) out.push(c);
-    out.push(`${rm.san} wins the ${NAME[rm.captured]}, because ${l.text}.`);
+    // Both halves of a trade: what you took, and what it costs.
+    const less = m.captured && VAL[m.captured] < VAL[rm.captured];
+    out.push(m.captured ? `You take a ${NAME[m.captured]}, but then ${rm.san} takes your ${NAME[rm.captured]}, because ${l.text}.${less ? ` A ${NAME[rm.captured]} is worth more than a ${NAME[m.captured]}.` : ''}` : `${rm.san} wins the ${NAME[rm.captured]}, because ${l.text}.`);
     return { text: out.join(' '), cue: idea?.cue === 'discovered' ? 'discovered' : l.cue, show: { step: 0, pre: true, short: l.short, hit: [r.slice(2, 4)], arrows: l.all ? l.all.map(q => q + r.slice(2, 4)) : [r.slice(0, 4)] } };
   }
   if (ev.pattern === 'passed_pawn') return { text: 'A passed pawn close to the last row is very strong. One of your pieces must always stay near to stop it, so it can not help anywhere else.', cue: 'promo', show: { step: 0, short: 'Their pawn is hard to stop', hit: [r.slice(2, 4)], arrows: [r.slice(0, 4)] } };
@@ -174,7 +179,23 @@ export function whyBad(ev) {
     const falls = idea.step === 0 && rm.captured ? rm.to : ev.reply.pv[2]?.slice(2, 4), c = falls && whatChanged(ev, falls, w);
     return { text: [c, idea.text].filter(Boolean).join(' '), cue: idea.cue, show: idea };
   }
-  return outcome(a.fen(), ev.reply.pv, m.captured);
+  return outcome(a.fen(), ev.reply.pv, m.captured) || quiet(ev, a, m, w);
+}
+// No piece falls by a named trick. Three things can still be shown on the board; the last one only says how much it costs.
+function quiet(ev, a, m, w) {
+  const me = m.color, L = [], c = new Chess(a.fen()); for (const u of ev.reply.pv.slice(0, 4)) { try { const at = c.fen(), x = play(c, u); L.push({ at, x, after: c.fen() }); } catch { break; } }
+  // Their move attacks a piece that must run: they win time.
+  for (const i of [0, 2]) {
+    const t = L[i], run = L[i + 1]?.x; if (!t || !run || t.x.captured || !'nbrq'.includes(run.piece) || run.captured) continue; const b = new Chess(t.after), was = new Chess(t.at);
+    if (b.inCheck() || !b.attackers(run.from, other(me)).includes(t.x.to) || was.attackers(run.from, other(me)).length || seeSquare(b, run.from) < 2 && VAL[t.x.piece] >= VAL[run.piece]) continue;
+    return { soft: true, text: `${i ? `The next moves are ${L[0].x.san} ${L[1].x.san}. Then ` : ''}${t.x.san} attacks your ${NAME[run.piece]}, and you must move it. Your opponent gets a free move.`, cue: 'chase', show: { step: i, short: `Their ${NAME[t.x.piece]} attacks your ${NAME[run.piece]}`, hit: [run.from], arrows: [t.x.to + run.from] } };
+  }
+  // The better move wins material in its line, and this one does not.
+  const gain = (fen, pv, took) => { const d = new Chess(fen), s = d.turn(); let v = took || 0; for (const u of pv.slice(0, 8)) { let x; try { x = play(d, u); } catch { break; } v += (x.color === s ? 1 : -1) * ((x.captured ? VAL[x.captured] : 0) + (x.promotion ? 8 : 0)); } return v; };
+  const best = gain(ev.fen, ev.best.pv), here = -gain(a.fen(), ev.reply.pv) + (m.captured ? VAL[m.captured] : 0), bs = play(new Chess(ev.fen), ev.best.pv[0]).san;
+  if (best >= 1 && best - here >= 1) return { soft: true, text: `${bs} wins about ${best} point${best > 1 ? 's' : ''} in the next moves. After ${m.san} you ${here > 0 ? `win only ${here}` : 'do not win them'}.`, cue: null, show: { step: 0, short: 'You win less this way', hit: [], arrows: [] } };
+  const from = Math.round(winPct(ev.best.score)), to = Math.round(100 - winPct(ev.reply.score));
+  return { soft: true, text: `${L[0].x.captured ? `${L[0].x.san} takes your ${NAME[L[0].x.captured]}, and the moves after it are better for your opponent.` : `You lose no piece immediately, but ${L[0].x.san} is a strong answer.`} Your chance to win goes from ${from}% to ${to}%. Compare it with ${bs}.`, cue: null, show: { step: 0, short: 'A strong answer', hit: [], arrows: [ev.reply.pv[0].slice(0, 4)] } };
 }
 
 // What the better move does. Up to two reasons, strongest first.
@@ -204,9 +225,10 @@ export function whyGood(ev) {
   if (r && ev.uci && out.length < 2 && !ev.why?.startsWith('chased')) {
     const x = new Chess(ev.fen); play(x, ev.uci); const rm = play(new Chess(x.fen()), r);
     if (rm.captured && b.get(rm.to)?.color === me && rm.to !== uciOf(m).slice(0, 2) && rm.to !== handled) {
+      const F2 = f && new Chess(f), was = F2 && F2.moves({ verbose: true }).find(z => z.from === rm.from && z.to === rm.to), real = !!was && gainOf(F2, uciOf(was)) > 0, safe = `${b.get(rm.to).type === 'k' ? 'king' : NAME[b.get(rm.to).type]} on ${rm.to}`;
       const still = a.moves({ verbose: true }).find(z => z.from === rm.from && z.to === rm.to);
-      if (still && gainOf(a, uciOf(still)) <= 0) add(`Now ${rm.san.replace(/[+#]/, '')} does not win anything, because ${rm.to} is well protected.`, 'loose', `${rm.to} is protected now`, [], [u.slice(0, 4)]);
-      else if (!still && !a.inCheck() && a.get(rm.from)?.color === O) add(`Now they can't play ${rm.san.replace(/[+#]/, '')}.`, 'loose', `It stops ${rm.san.replace(/[+#]/, '')}`, [], [u.slice(0, 4)]);
+      if (still && gainOf(a, uciOf(still)) <= 0) add(real ? `Now ${rm.san.replace(/[+#]/, '')} does not win anything, because ${rm.to} is well protected.` : `It also keeps your ${safe} protected.`, 'loose', `${rm.to} is protected now`, [], [u.slice(0, 4)]);
+      else if (!still && !a.inCheck() && a.get(rm.from)?.color === O) add(real ? `Now they can't play ${rm.san.replace(/[+#]/, '')}.` : `It also keeps your ${safe} safe.`, 'loose', `It stops ${rm.san.replace(/[+#]/, '')}`, [], [u.slice(0, 4)]);
     }
   }
   if (/O-O/.test(m.san)) add('Castling moves your king to a safer place and brings your rook into the game.', 'mate', 'Your king is safer');
@@ -231,7 +253,7 @@ export function lesson(ev) {
   const bad = ev.reply?.pv.length && ev.uci ? whyBad(ev) : null, good = whyGood(ev);
   const missed = ['missed_capture', 'missed_tactic', 'missed_mate', 'wrong_capture', 'endgame'].includes(ev.pattern) || !bad;
   const cue = CUES[(missed ? good?.cue : bad.cue) || good?.cue] || (PATTERNS[ev.pattern] && !PATTERNS[ev.pattern].noFocus ? ['Remember', PATTERNS[ev.pattern].habit, PATTERNS[ev.pattern].habit, null] : null);
-  return { bad: bad?.text || null, good: good?.text || null, badShow: bad?.show || null, goodShow: good?.show || null, cue };
+  return { soft: !!bad?.soft, bad: bad?.text || null, good: good?.text || null, badShow: bad?.show || null, goodShow: good?.show || null, cue };
 }
 
 // For a fixed puzzle solution.

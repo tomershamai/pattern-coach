@@ -1,0 +1,80 @@
+// Endgame lessons. show: positions with a sentence; `m` plays moves from the position before it.
+// play: positions to win or to hold against the best defence. Every result is checked in tools/check-endgames.mjs.
+export const ENDGAMES = [
+  { id: 'ladder', name: 'Checkmate with two rooks', aka: 'ladder mate', idea: 'One rook guards a row. The other rook gives check on the next row.', show: [
+    { fen: '8/8/8/3k4/8/8/1R6/R5K1 w - - 0 1', say: 'You have two rooks, and they have only a king. Push the king to the last row, one row at a time.' },
+    { m: 'Rb4', say: 'This rook guards the whole row. The king can not cross it.', arrows: ['b4h4'] },
+    { m: 'Kc5 Rh4', say: 'The king attacked your rook. Move the rook far away, but keep it on the same row.', arrows: ['h4a4'] },
+    { m: 'Kd5 Ra5+', say: 'Now check with the other rook. The king must go back one row.', arrows: ['a5d5'] },
+    { m: 'Kc6 Rh6+', say: 'Again: one rook guards the row, the other one gives check.', arrows: ['h6c6'] },
+    { m: 'Kb7 Rg5', say: 'On a7 the king could take your rook. So first move the rook far away.', arrows: ['g5g7'] },
+    { m: 'Kc7 Rg7+ Kd8 Rh8#', say: 'Checkmate. One rook guards row 7, the other one gives check on row 8.', arrows: ['h8d8', 'g7a7'] }],
+    play: [{ fen: '8/8/8/8/4k3/8/R7/1R4K1 w - - 0 1', goal: 'mate' }, { fen: '8/8/3k4/8/8/8/6K1/R6R w - - 0 1', goal: 'mate' }] },
+  { id: 'queen', name: 'Checkmate with a queen', aka: 'the box', idea: 'Make the king’s box smaller with your queen. Then bring your own king. Do not give stalemate.', show: [
+    { fen: '8/8/4k3/8/8/8/1Q6/1K6 w - - 0 1', say: 'The queen can not give checkmate alone. She pushes the king to the side of the board, and then your king helps.' },
+    { m: 'Qg7', say: 'Put your queen a knight’s jump away from their king. She can not be attacked there, and the box is small.', hit: ['g7'] },
+    { m: 'Kd5 Qf6', say: 'When the king moves, copy the move with your queen. The box gets smaller each time.', hit: ['f6'] },
+    { m: 'Kc5 Qe6 Kb5 Qd6', say: 'Go on until the king stands at the side of the board.', hit: ['d6'] },
+    { m: 'Ka4 Qb6', say: 'Now stop. The king can only move on the a-file. Leave the queen here and bring your king.', arrows: ['b6b1'] },
+    { m: 'Ka3 Kc2 Ka2 Qb2#', say: 'Checkmate. Your king protects the queen.', arrows: ['c2b2'] },
+    { fen: '8/8/8/8/8/1Q6/2K5/k7 b - - 0 1', say: 'Be careful: here Black has no legal move, but is not in check. That is stalemate, a draw. Before each move, look if their king can still move.', hit: ['a1'] }],
+    play: [{ fen: '8/8/8/4k3/8/8/8/K2Q4 w - - 0 1', goal: 'mate' }, { fen: '8/8/2k5/8/8/8/7Q/4K3 w - - 0 1', goal: 'mate' }] },
+  { id: 'rook', name: 'Checkmate with one rook', aka: 'king and rook', idea: 'The rook makes a wall. Your king pushes. Give check only when the two kings stand face to face.', show: [
+    { fen: '3k4/8/3K4/8/8/8/8/7R w - - 0 1', say: 'This is what you want: the kings stand face to face, and their king is on the last row.' },
+    { m: 'Rh8#', say: 'Checkmate. Your king guards the three squares in front of their king.', arrows: ['h8d8'], hit: ['c7', 'd7', 'e7'] },
+    { fen: '8/8/3k4/7R/4K3/8/8/8 w - - 0 1', say: 'In the middle of the board, your rook makes a wall. The king can not cross row 5.', arrows: ['h5a5'] },
+    { m: 'Rg5', say: 'The kings do not stand face to face, so do not give check. Wait one move with your rook and keep the wall.', arrows: ['g5a5'] },
+    { m: 'Kc6 Kd4 Kb6 Kc4 Ka6 Kb4', say: 'Your king follows, one step behind. At the side, their king must turn around.' },
+    { m: 'Kb6 Rg6+', say: 'Face to face! Now give check. The king must go back, and your wall moves up one row. Repeat this until the last row.', arrows: ['g6b6'] }],
+    play: [{ fen: '3k4/8/4K3/8/8/8/8/7R w - - 0 1', goal: 'mate' }, { fen: '8/8/4k3/7R/4K3/8/8/8 w - - 0 1', goal: 'mate' }, { fen: '8/8/8/3k4/8/8/8/R3K3 w - - 0 1', goal: 'mate' }] },
+  { id: 'square', name: 'Can the king catch the pawn?', aka: 'the rule of the square', idea: 'Draw a square from the pawn to the last row. If their king can step into it, the king catches the pawn.', show: [
+    { fen: '8/8/8/8/P4k2/8/8/7K b - - 0 1', say: 'The pawn on a4 needs 4 moves. So the square goes from a4 to e4, and up to e8.', hit: ['a4', 'e4', 'e8', 'a8'] },
+    { m: 'Ke5', say: 'It is Black’s move. The king steps into the square, so the king is fast enough.', hit: ['e5'] },
+    { m: 'a5 Kd6 a6 Kc7 a7 Kb7', say: 'The king catches the pawn. It is a draw.', arrows: ['b7a7'] },
+    { fen: '8/8/8/8/P4k2/8/8/7K w - - 0 1', say: 'The same position, but now it is White’s move.' },
+    { m: 'a5', say: 'The new square is smaller: a5, d5, d8 and a8. The king can not reach it in one move. The pawn becomes a queen.', hit: ['a5', 'd5', 'd8', 'a8'] }],
+    play: [{ fen: '8/8/8/8/1P4k1/8/8/7K w - - 0 1', goal: 'queen' }, { fen: '8/8/8/5k2/7P/8/8/K7 b - - 0 1', goal: 'draw', side: 'b' }] },
+  { id: 'opposition', name: 'King and pawn against king', aka: 'the opposition', idea: 'Your king goes first, and the pawn follows. When the kings stand face to face, it is good if your opponent must move.', show: [
+    { fen: '4k3/8/4K3/4P3/8/8/8/8 w - - 0 1', say: 'Remember this position. Your king is on row 6, in front of the pawn. You always win.' },
+    { m: 'Kd6 Kd8 e6 Ke8 e7', say: 'Black must move, and there is only one square: f7.', arrows: ['e8f7'] },
+    { m: 'Kf7 Kd7', say: 'Your king protects e8. The pawn becomes a queen on the next move.', arrows: ['e7e8'] },
+    { fen: '8/8/4k3/8/4K3/8/4P3/8 w - - 0 1', say: 'The kings stand face to face, and it is your move. If you move your king, Black can keep you back.', arrows: ['e4e6'] },
+    { m: 'e3', say: 'A waiting move with the pawn! Now Black must move the king, and your king can go forward.', arrows: ['e4d5', 'e4f5'] },
+    { m: 'Kd6 Kf5 Ke7 Ke5', say: 'Face to face again, and Black must move again. This is how you win.' }],
+    play: [{ fen: '3k4/8/3K4/3P4/8/8/8/8 w - - 0 1', goal: 'queen' }, { fen: '8/8/3k4/8/3K4/8/3P4/8 w - - 0 1', goal: 'queen' }, { fen: '4k3/8/8/8/8/4K3/4P3/8 w - - 0 1', goal: 'queen' }] },
+  { id: 'hold', name: 'Defending against a pawn', aka: 'holding the draw', idea: 'Stand in front of the pawn. When you must go back, go straight back. Then stand face to face with their king.', show: [
+    { fen: '8/4k3/8/3KP3/8/8/8/8 b - - 0 1', say: 'You play Black. You have no pawn, but you can make a draw if you stay in front of the pawn.' },
+    { m: 'Kd7 e6+ Ke7 Ke5', say: 'You must go back. Now be careful: only one square is right.' },
+    { m: 'Ke8', say: 'Straight back! From here you can answer both king moves by standing face to face.', arrows: ['e8d8', 'e8f8'] },
+    { m: 'Kd6 Kd8', say: 'Face to face. White can not go forward.', arrows: ['d8d6'] },
+    { m: 'e7+ Ke8 Ke6', say: 'You have no legal move, and you are not in check. Stalemate! The game is a draw.', hit: ['e8'] }],
+    play: [{ fen: '8/3k4/8/2KP4/8/8/8/8 b - - 0 1', goal: 'draw', side: 'b' }, { fen: '8/8/4k3/8/4K3/4P3/8/8 w - - 0 1', goal: 'draw', side: 'b' }] },
+  { id: 'break', name: 'Break through with pawns', aka: 'pawn breakthrough', idea: 'Sometimes you give two pawns, so that the third one can run to the last row.', show: [
+    { fen: '7k/ppp5/8/PPP5/8/8/8/7K w - - 0 1', say: 'Three pawns against three pawns. The kings are far away. White wins with a surprise.' },
+    { m: 'b6', say: 'Push the middle pawn! Black must take, or this pawn takes and runs.', arrows: ['b6a7', 'b6c7'] },
+    { m: 'axb6 c6', say: 'Give another pawn. Now the b-pawn must take, and the way for your a-pawn opens.', arrows: ['c6b7'] },
+    { m: 'bxc6 a6', say: 'Nobody can stop the a-pawn. It becomes a queen.', arrows: ['a6a8'] },
+    { fen: '7k/ppp5/1P6/P1P5/8/8/8/7K b - - 0 1', say: 'If Black takes with the other pawn, do the same on the other side: after cxb6, play a6.', arrows: ['c7b6'] },
+    { m: 'cxb6 a6 bxa6 c6', say: 'Now your c-pawn runs.', arrows: ['c6c8'] }],
+    play: [{ fen: '7k/ppp5/8/PPP5/8/8/8/7K w - - 0 1', goal: 'queen' }, { fen: '8/1k3ppp/8/5PPP/8/8/8/K7 w - - 0 1', goal: 'queen' }] },
+  { id: 'corner', name: 'The wrong bishop', aka: 'wrong-coloured bishop', idea: 'A pawn on the a- or h-file needs a bishop that controls the corner. Without it, the game is a draw.', show: [
+    { fen: '7k/8/6K1/7P/8/3B4/8/8 b - - 0 1', say: 'White has a bishop and a pawn more. But the corner h8 is a dark square, and the bishop moves on light squares.', hit: ['h8'] },
+    { m: 'Kg8 h6 Kh8', say: 'Black just goes between g8 and h8. The bishop can never attack h8.', arrows: ['h8g8'] },
+    { m: 'Be4 Kg8 h7+ Kh8 Bd5', say: 'Black has no legal move: stalemate, a draw. So keep the right bishop when you have an a- or h-pawn.', hit: ['h8'] }],
+    play: [{ fen: '8/8/5k2/8/4K2P/3B4/8/8 b - - 0 1', goal: 'draw', side: 'b' }, { fen: '8/8/5k2/8/4K2P/4B3/8/8 w - - 0 1', goal: 'queen' }] },
+  { id: 'lucena', name: 'Rook and pawn: how to win', aka: 'the Lucena position', idea: 'Your king stands in front of the pawn, and their rook gives checks. Build a bridge with your rook.', show: [
+    { fen: '3K4/3P2k1/8/8/8/8/2r5/5R2 w - - 0 1', say: 'Your pawn is one step away, but your own king blocks it. When the king comes out, their rook gives checks.' },
+    { m: 'Rf4', say: 'First, put your rook on row 4. You will need it there.', arrows: ['f4a4'] },
+    { m: 'Rc1 Ke7 Re1+', say: 'Now the king comes out, and the checks begin.', arrows: ['e1e7'] },
+    { m: 'Kd6 Rd1+ Ke6 Re1+ Kd5 Rd1+', say: 'Walk down, step by step, towards your rook.' },
+    { m: 'Rd4', say: 'The bridge! Your rook blocks the check, and the pawn becomes a queen.', arrows: ['d4d1', 'd7d8'] }],
+    play: [{ fen: '3K4/3P2k1/8/8/8/8/2r5/5R2 w - - 0 1', goal: 'queen' }, { fen: '4K3/1k2P3/8/8/8/8/5r2/2R5 w - - 0 1', goal: 'queen' }] },
+  { id: 'philidor', name: 'Rook and pawn: how to draw', aka: 'the Philidor position', idea: 'Keep your rook on row 6. When the pawn goes there, move your rook far away and give checks from behind.', show: [
+    { fen: '4k3/R7/7r/3KP3/8/8/8/8 w - - 0 1', say: 'You play Black, one pawn down. Your rook on row 6 stops the white king from going forward.', arrows: ['h6a6'] },
+    { m: 'Rb7 Rg6', say: 'White waits, and you wait too. Keep the rook on row 6.', arrows: ['g6a6'] },
+    { m: 'e6', say: 'The pawn attacks this row. Now the white king has no pawn to hide behind on row 6.' },
+    { m: 'Rg1', say: 'At once, go to the other end of the board.', arrows: ['g1g8'] },
+    { m: 'Kd6 Rd1+ Ke5 Re1+', say: 'Give checks from behind. The king can not hide, so the game is a draw.', arrows: ['e1e5'] }],
+    play: [{ fen: '4k3/R7/7r/3KP3/8/8/8/8 b - - 0 1', goal: 'draw', side: 'b' }, { fen: '3k4/7R/r7/3PK3/8/8/8/8 b - - 0 1', goal: 'draw', side: 'b' }] },
+];
+export const BASIC = ['ladder', 'queen', 'rook', 'square', 'opposition', 'hold'];

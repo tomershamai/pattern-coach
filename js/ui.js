@@ -1,7 +1,7 @@
 // Shared building blocks: elements, the board, and the visual explanations.
 import { Chess } from '../vendor/chess.js';
 import { Chessground } from '../vendor/chessground.js';
-import { play, uciOf, winPct, classify } from './core.js';
+import { play, uciOf, winPct, classify, NAME } from './core.js';
 import { lesson } from './ideas.js';
 import { arrive, hold, drop as letGo, settle } from './motion.js';
 
@@ -74,6 +74,15 @@ function arrow([u, brush], color) {
   const wide = Math.abs(dx) === 2, X = 50 + dx * 100, Y = 50 + dy * 100, cx = wide ? X : 50, cy = wide ? 50 : Y, ux = wide ? 0 : Math.sign(dx), uy = wide ? Math.sign(dy) : 0, bx = X - ux * 46, by = Y - uy * 46, c = INKS[brush];
   return { orig, customSvg: { html: `<g class="hop"><path d="M50 50L${cx} ${cy}L${bx} ${by}" fill="none" stroke="${c}" stroke-width="15.600" stroke-linejoin="round" stroke-linecap="round"/><path d="M${X - ux * 6} ${Y - uy * 6}L${bx - uy * 29 - ux * 2} ${by + ux * 29 - uy * 2}L${bx + uy * 29 - ux * 2} ${by - ux * 29 - uy * 2}z" fill="${c}"/></g>` } };
 }
+// A pawn on the last row: the player chooses the new piece. Tapping next to the choices puts the pawn back.
+function promote(box, to, turn, side, done) {
+  const x = to.charCodeAt(0) - 97, col = side === 'w' ? x : 7 - x, top = (to[1] === '8') === (side === 'w');
+  const end = k => { cover.remove(); removeEventListener('keydown', key, true); done(k); }, key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); } };
+  const cover = h('div', { class: 'promo cg-wrap', role: 'dialog', 'aria-label': 'Choose the new piece', onclick: e => { e.stopPropagation(); if (e.target === cover) end(null); } },
+    h('div', { class: top ? '' : 'low', style: `left:${col * 12.5}%` }, ['q', 'n', 'r', 'b'].map(k => h('button', { 'aria-label': cap1(NAME[k]), title: cap1(NAME[k]), onclick: () => end(k) }, h('piece', { class: `${NAME[k]} ${turn === 'w' ? 'white' : 'black'}` })))));
+  box.append(cover); addEventListener('keydown', key, true); cover.querySelector('button').focus({ preventScroll: true });
+}
+const cap1 = t => t[0].toUpperCase() + t.slice(1);
 export function board(fen, { color = 'w', onMove, onTap, last, arrows = [], hit = [], label, live = false } = {}) {
   const box = h('div', { class: 'board' + (onMove || onTap ? ' play' : ''), role: 'img', 'aria-label': label || 'Chess position' }), inner = h('div'); box.append(inner);
   const api = { el: box }; let grip = null;
@@ -84,7 +93,7 @@ export function board(fen, { color = 'w', onMove, onTap, last, arrows = [], hit 
     return { fen: f, orientation: color === 'w' ? 'white' : 'black', turnColor: turn, check: ch.inCheck(), lastMove: o.last, coordinates: true, viewOnly: !live, // fixed at creation: the board only listens for taps if it starts live
      
       animation: { enabled: moving(), duration: 220 }, highlight: { lastMove: true, check: true, custom: new Map((o.hit || []).map(s => [s, 'hit'])) },
-      movable: { free: false, color: o.onMove ? turn : undefined, dests, showDests: true, events: { after: (a, b, meta) => { letGo(api.cg, grip, a, b, !!meta?.captured); const m = ch.moves({ verbose: true }).find(x => x.from === a && x.to === b && (!x.promotion || x.promotion === 'q')); o.onMove(uciOf(m)); } } },
+      movable: { free: false, color: o.onMove ? turn : undefined, dests, showDests: true, events: { after: (a, b, meta) => { letGo(api.cg, grip, a, b, !!meta?.captured); const l = ch.moves({ verbose: true }).filter(x => x.from === a && x.to === b); l[0].promotion ? promote(box, b, ch.turn(), color, k => k ? o.onMove(a + b + k) : api.set(f, o)) : o.onMove(uciOf(l[0])); } } },
       premovable: { enabled: false }, draggable: { enabled: !!o.onMove, showGhost: true }, selectable: { enabled: true }, events: { select: s => o.onTap?.(s) },
       drawable: { enabled: false, visible: true, brushes: BRUSHES, autoShapes: (o.arrows || []).filter(a => a[0]).map(a => arrow(a, color)) } };
   };
@@ -158,7 +167,7 @@ export function fromEvent(ev, { reveal = true } = {}) {
   const l = lesson(ev), san = u => play(new Chess(ev.fen), u).san, tabs = [];
   const missed = !l.bad && MISSED[ev.pattern];
   const lost = { walked_into_tactic: `Loses about ${ev.lost} points`, allowed_mate: 'Allows checkmate', king_exposed: 'Many checks', lost_pawn: 'Loses a pawn', passed_pawn: 'Their pawn is hard to stop' }[ev.pattern] || 'No clear reason';
-  if (reveal && ev.uci && ev.reply?.pv.length) tabs.push(missed ? lineTab('bad', san(ev.uci), ev.fen, [ev.uci], { step: 0, pre: true, short: missed }, missed, `${san(ev.uci)} misses this chance.`) : lineTab('bad', san(ev.uci), ev.fen, [ev.uci, ...ev.reply.pv], l.badShow, lost, l.bad));
+  if (reveal && ev.uci && ev.reply?.pv.length) tabs.push(missed ? lineTab('bad', san(ev.uci), ev.fen, [ev.uci], { step: 0, pre: true, short: missed }, missed, `${san(ev.uci)} misses this chance.`) : lineTab('bad', san(ev.uci), ev.fen, [ev.uci, ...ev.reply.pv], l.badShow, lost, l.bad)); if (l.soft && tabs[0]) tabs[0].soft = true;
   if (ev.best.pv.length) tabs.push(lineTab('good', san(ev.best.pv[0]), ev.fen, ev.best.pv, l.goodShow, 'Best move', l.good));
   return { tabs, cue: l.cue, cueFor: l.badShow && tabs[0]?.kind === 'bad' && l.badShow.cue !== null && l.bad ? 'bad' : 'good' };
 }

@@ -241,3 +241,11 @@ export function explain(ev) {
     default: return `${played} made your position worse, but the app found no single clear reason.${better}`;
   }
 }
+
+// Why a game is drawn, in plain words.
+export function drawWhy(ch, me) {
+  if (ch.isStalemate()) return `Stalemate: ${ch.turn() === me ? 'you have' : 'your opponent has'} no legal move, but the king is not in check. That is a draw.`;
+  if (ch.isInsufficientMaterial()) return 'Nobody has enough pieces left to give checkmate.';
+  if (ch.isThreefoldRepetition()) return 'The same position came three times (repetition).';
+  return '50 moves without a capture or a pawn move (the 50-move rule).';
+}

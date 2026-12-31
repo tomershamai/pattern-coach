@@ -2,15 +2,14 @@
 import { Chess } from '../vendor/chess.js';
 import { play, winPct, classify, NAME, seeSquare } from './core.js';
 import { h, plural, showFit, board, sq2, demo, MISSED, once, after, talk, acts, taken, cheer, flash } from './ui.js';
-import { parseNet, guess } from './human.js';
+import { guess, loadNet } from './human.js';
 import { key, level, tree, met, entries, reply, tells, todo } from './practice.js';
 import { partner, OPEN_LIMIT, second } from './play.js';
+import { drawWhy } from './core.js';
 import { BOTS, botMove } from './bot.js';
 import { portrait } from './faces.js';
 
 const AFTER = 5;                              // your moves after they leave the script
-const nets = {};
-export const loadNet = n => nets[n] ||= fetch(new URL(`../data/human-${n}.bin`, import.meta.url)).then(r => { if (!r.ok) throw new Error('net'); return r.arrayBuffer(); }).then(b => parseNet(new Uint8Array(b))).catch(e => { delete nets[n]; throw e; });
 const lower = s => s[0].toLowerCase() + s.slice(1), pause = ms => new Promise(r => setTimeout(r, ms));
 
 export async function practise(ctx, course, back) {
@@ -117,7 +116,7 @@ export async function practise(ctx, course, back) {
     const mate = ch.isCheckmate(), won = mate && ch.turn() !== me; let win = null;
     if (!ch.isGameOver()) { const r = await eng.eval(ch.fen(), 80000, true).catch(() => null); if (r) win = ch.turn() === me ? winPct(r.score) : 100 - winPct(r.score); }
 await record(true); if (!events.length && !helped && off) cheer(); if (!on()) return;
-    const stand = mate ? (won ? 'You won by checkmate.' : 'You lost by checkmate.') : win === null ? '' : win >= 62 ? 'Your position is better now.' : win >= 38 ? 'The position is about equal.' : 'Your position is worse now. Look at what went wrong.';
+    const stand = ch.isDraw() || ch.isThreefoldRepetition() ? drawWhy(ch, me) : mate ? (won ? 'You won by checkmate.' : 'You lost by checkmate.') : win === null ? '' : win >= 62 ? 'Your position is better now.' : win >= 38 ? 'The position is about equal.' : 'Your position is worse now. Look at what went wrong.';
     b.set(ch.fen(), { last: last() });
     said(talk(events.length ? plural(events.length, 'big mistake') : won ? 'Checkmate!' : helped ? 'No big mistakes, with some help' : 'No big mistakes', `${off ? `New move: ${off.san} on move ${off.n}. ` : ''}${stand}`, { tone: events.length ? '' : 'good', small: small.length ? `You can also look at ${plural(small.length, 'smaller mistake')}.` : events.length ? 'Play again to practise it.' : 'Next time, they will play something different.' }),
       acts(events.length + small.length ? btn('See my mistakes', () => ctx.review({ opponent: course.name, color: me, analysis: { events: [...events, ...small].sort((x, y) => x.ply - y.ply) }, back })) : null, mate ? null : btn('Keep playing', () => ctx.playFrom({ bot: partner(ctx).id, color: me, coach: true, moves, events: [] })), btn('Again', () => practise(ctx, course, back), 'main')));

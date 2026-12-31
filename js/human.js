@@ -90,3 +90,6 @@ export function guess(net, moves) {
   const s = legal.map(m => y[slot(m.from + goes(m), me)]), top = Math.max(...s), e = s.map(v => Math.exp(v - top)), sum = e.reduce((a, b) => a + b, 0);
   return legal.map((m, i) => ({ uci: m.from + m.to + (m.promotion || ''), san: m.san, p: e[i] / sum })).sort((a, b) => b.p - a.p);
 }
+
+const nets = {};
+export const loadNet = n => nets[n] ||= fetch(new URL(`../data/human-${n}.bin`, import.meta.url)).then(r => { if (!r.ok) throw new Error('net'); return r.arrayBuffer(); }).then(b => parseNet(new Uint8Array(b))).catch(e => { delete nets[n]; throw e; });

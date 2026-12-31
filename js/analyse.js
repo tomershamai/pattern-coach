@@ -1,6 +1,6 @@
 // Runs one game through the engine and returns its costly moves.
 import { Chess } from '../vendor/chess.js';
-import { winPct, classify, uciOf, play, COSTLY, NODES } from './core.js';
+import { winPct, classify, uciOf, COSTLY, NODES } from './core.js';
 import { count } from './skills.js';
 
 export { NODES };

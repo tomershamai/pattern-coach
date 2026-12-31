@@ -1,7 +1,7 @@
 import { Chess } from '../vendor/chess.js';
 import { PATTERNS, NAME, explain, play, sanLine, resort, RULES_VERSION, uciOf, winPct, threatened, seeSquare, flipTurn } from './core.js';
 import { lessonLine, lessonThreat } from './ideas.js';
-import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts, mini, stopwatch, lastMove, marks, undone, drop, MISSED, glyph, pawn, moving, setMotion, flash, cheer } from './ui.js';
+import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts, mini, stopwatch, lastMove, marks, undone, drop, MISSED, glyph, moving, setMotion, flash, cheer } from './ui.js';
 import { recall, remember, report } from './remember.js';
 import { playHome, playFrom, leavePlay, closest, wonGames, playWon } from './play.js';
 import { BOTS } from './bot.js';
@@ -17,6 +17,8 @@ import { fetchGames, parsePgnFile } from './importer.js';
 import { Store } from './store.js';
 import { countGame, POOL, VERSION as SKILLS_VERSION } from './skills.js';
 import { profileHome } from './profile.js';
+import { replay } from './replay.js';
+import { endgameList, nextEndgame } from './endgames-view.js';
 import { loadLibrary, buildSession, grade, fetchLichess, trainable } from './puzzles.js';
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav');
@@ -93,16 +95,16 @@ function dayCard(pattern) {
   const draw = (op, won) => {
     const p = plan(), rows = [
       [p.train >= 10, '10 questions about this mistake', p.train && p.train < 10 ? `${p.train} of 10 done` : 'About 5 minutes', () => { S.view = 'train'; drawNav(); startSession(pattern); }],
-      op && [p.opening > 0, 'One opening variation', op.name, () => { S.view = 'openings'; drawNav(); op.start(); }],
+      op && [p.opening > 0, op.basic === undefined ? 'One opening variation' : 'One endgame', op.name, () => { S.view = op.basic === undefined ? 'openings' : 'train'; drawNav(); op.start(); }],
       [p.game > 0, won ? 'Win a game you were winning' : 'One game with the coach', won ? `Against ${won.g.opponent}` : 'The coach helps you check your moves', () => won ? playWon(ctx, won) : go('play')]].filter(Boolean), first = rows.findIndex(r => !r[0]);
     box.replaceChildren(h('h2', {}, first < 0 ? 'Today: all done' : 'Today'), h('ol', {}, rows.map(([ok, t, s, f], i) => h('li', {}, h('button', { class: ok ? 'did' : i === first ? 'main' : '', onclick: f }, h('i', { class: 'tick', 'aria-hidden': 'true' }, ok ? '✓' : String(i + 1)), h('span', { class: 'who' }, h('strong', {}, t), h('span', {}, ok ? 'Done' : s)))))), first < 0 ? h('p', { class: 'small quiet' }, 'Well done. Now play real games, and remember the tip above.') : '');
   };
   draw({ name: '…', start: () => go('openings') }, null);
-  Promise.all([nextOpening(ctx), wonGames(ctx)]).then(([op, won]) => { if (S.store === store && box.isConnected) draw(op, won.find(w => !w.done)); }).catch(() => {});
+  Promise.all([nextOpening(ctx), wonGames(ctx), nextEndgame(ctx)]).then(([op, won, end]) => { const turn = end?.basic || (end && Math.floor(Date.now() / 864e5) % 2); if (S.store === store && box.isConnected) draw(turn ? end : op || end, won.find(w => !w.done)); }).catch(() => {});
   return box;
 }
 // What the other screens need from here.
-const ctx = { did, comparing: () => !!comparing, train: p => { S.view = 'train'; drawNav(); startSession(p); scrollTo(0, 0); }, older: async () => { S.set.target += 30; await S.store.set('settings', S.set); go('home'); await sync(); }, focus: () => S.focus.focus?.pattern, S, engine, go: (...a) => go(...a), setView: v => { S.view = v; drawNav(); }, scoped, analysed, review: (...a) => gameView(...a), playFrom: o => { leavePlay(); S.view = 'play'; drawNav(); playFrom(ctx, o); } };
+const ctx = { did, comparing: () => !!comparing, train: p => { S.view = 'train'; drawNav(); startSession(p); scrollTo(0, 0); }, older: async () => { S.set.target += 30; await S.store.set('settings', S.set); go('home'); await sync(); }, focus: () => S.focus.focus?.pattern, S, engine, go: (...a) => go(...a), setView: v => { S.view = v; drawNav(); }, scoped, analysed, review: (...a) => gameView(...a), replay: (g, ply) => replay(g, { ply, back: g.back, explain: x => gameView(g, x) }), playFrom: o => { leavePlay(); S.view = 'play'; drawNav(); playFrom(ctx, o); } };
 let enterT; function enter() { if (!moving()) return; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => main.classList.remove('enter'), 700); }
 // Settings open over the page you are on, so nothing is lost.
 const panel = h('dialog', { id: 'panel', 'aria-label': 'Settings' }); document.body.append(panel);
@@ -210,13 +212,14 @@ function patternView(p) {
 // ---------- games ----------
 function gamesView() { show(profileHome(ctx)); compareGames(); }
 function gameView(g, i = 0) {
-  ctx.redraw = null;
+  ctx.redraw = null; let k = i;
   const ev = g.analysis.events, back = h('button', { class: 'link', onclick: g.back || gamesView }, g.back ? 'Back' : 'Profile');
-  if (!ev.length) return show(back, h('h1', {}, `Against ${g.opponent}`), talk('Well played', 'I found no big mistakes in this game.', { tone: 'good' }));
-  const text = h('div', { class: 'under' }), top = h('div', { class: 'top' }), b = board(ev[i].fen, { color: g.color }); let k = i;
+  const whole = ply => replay(g, { ply, label: ev.length ? 'Mistakes' : g.back ? 'Back' : 'Profile', back: () => ev.length ? gameView(g, k) : (g.back || gamesView)(), explain: x => gameView(g, x) });
+  if (!ev.length) return g.pgn ? whole(0) : show(back, h('h1', {}, `Against ${g.opponent}`), talk('Well played', 'I found no big mistakes in this game.', { tone: 'good' }));
+  const text = h('div', { class: 'under' }), top = h('div', { class: 'top' }), b = board(ev[i].fen, { color: g.color });
   const plain = b.set; const paint = () => {
     const e = ev[k]; b.set = plain; if (g.pgn) marks(b, e.fen, lastMove(g, e.ply)); const san = play(new Chess(e.fen), e.uci).san, n = Math.floor(e.ply / 2) + 1, how = e.fast ? `You played this move in ${plural(Math.round(e.spent), 'second')}.` : e.low ? 'You had almost no time left.' : '';
-    top.replaceChildren(back, h('span', { class: 'mid' }, g.opponent), h('span', { class: 'quiet num' }, `${k + 1} of ${ev.length}`));
+    top.replaceChildren(back, h('span', { class: 'mid' }, g.opponent, h('small', { class: 'quiet num' }, `  ${k + 1} of ${ev.length}`)), g.pgn ? h('button', { class: 'link', onclick: () => whole(ev[k].ply + 1) }, 'Whole game') : null);
     text.replaceChildren(demo(b, fromEvent(e), { lead: `Move ${n}: ${san}${e.loss >= 20 ? '??' : '?'}`, explore: { fen: e.fen, best: e.best, engine },
       note: h('p', { class: 'meta num' }, `Your chance to win: ${Math.round(winPct(e.best.score))}% before, ${Math.round(100 - winPct(e.reply.score))}% after`), aside: how,
       buttons: [k > 0 && h('button', { onclick: () => { k--; paint(); } }, 'Previous'), k < ev.length - 1 && h('button', { class: 'main', onclick: () => { k++; paint(); } }, 'Next')] }));
@@ -229,7 +232,7 @@ function trainHome() {
   const f = S.focus.focus?.pattern, r = ranking(scoped()), n = p => r.find(x => x.pattern === p)?.inGames || 0;
   const rest = trainable.filter(p => p !== f).sort((a, b) => n(b) - n(a)), most = Math.max(1, ...rest.map(n));
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Train'), f ? [h('p', {}, `10 questions about your biggest mistake: ${PATTERNS[f].title.toLowerCase()}. Positions from your own games come first.`), h('button', { class: 'main wide', onclick: () => startSession(f) }, 'Start')] : h('p', { class: 'quiet' }, 'The app chooses your training after it checks enough games. Until then, choose any mistake below.'),
-    h('h2', {}, 'Or choose another mistake'), h('ul', { class: 'list' }, rest.map(p => h('li', {}, h('button', { class: 'item', onclick: () => startSession(p) }, h('strong', {}, PATTERNS[p].title), h('span', { class: 'r' }, n(p) ? `in ${n(p)} of your games` : ''), h('div', { class: 'cost thin', style: `width:${100 * n(p) / most}%` })))))));
+    endgameList(ctx), h('h2', {}, 'Train another mistake'), h('ul', { class: 'list' }, rest.map(p => h('li', {}, h('button', { class: 'item', onclick: () => startSession(p) }, h('strong', {}, PATTERNS[p].title), h('span', { class: 'r' }, n(p) ? `in ${n(p)} of your games` : ''), h('div', { class: 'cost thin', style: `width:${100 * n(p) / most}%` })))))));
 }
 async function startSession(pattern) {
   show(h('p', { class: 'quiet' }, 'Preparing your questions…'));
