@@ -221,3 +221,11 @@ test('skills: both players are counted, and a won position must be won', async (
   assert.deepEqual(t.me.finish, [1, 1]); assert.equal(t.op.finish, undefined); assert.deepEqual(t.me.attack, [1, 1]); assert.deepEqual(t.op.opening, [2, 3]);
   const l = await count({ color: 'w', result: 'loss' }, mv, async i => score[i]); assert.deepEqual(l.me.finish, [0, 1]);
 });
+
+import { readStats, ratingsOf } from '../js/importer.js';
+test('ratings come from Chess.com, or from a newer loaded game', () => {
+  const k = readStats({ chess_blitz: { last: { rating: 410, date: 100 } }, chess_rapid: { last: { rating: 395, date: 50 } }, chess_bullet: { last: { rating: 155, date: 10 } }, tactics: {}, fide: 0 });
+  assert.deepEqual(ratingsOf([{ timeClass: 'blitz', rating: 393, endTime: 90 }], k), [['blitz', 410], ['rapid', 395], ['bullet', 155]]);
+  assert.deepEqual(ratingsOf([{ timeClass: 'blitz', rating: 418, endTime: 120 }], k)[0], ['blitz', 418]);
+  assert.deepEqual(ratingsOf([{ timeClass: 'blitz', rating: 393, endTime: 90 }]), [['blitz', 393]]);
+});

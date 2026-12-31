@@ -12,9 +12,20 @@ async function getJson(url) {
   }
 }
 
-// Name and picture for the Profile page. Nice to have, so a problem is not an error.
+// Name, picture and current ratings for the Profile page. Nice to have, so a problem is not an error: null means "not known now".
 export async function fetchPlayer(user) {
-  try { const r = await fetch(API + encodeURIComponent(user.toLowerCase())); if (!r.ok) return null; const j = await r.json(); return { name: j.name || '', avatar: /^https:\/\//.test(j.avatar || '') ? j.avatar : '' }; } catch { return null; }
+  const get = async tail => { try { const r = await fetch(API + encodeURIComponent(user.toLowerCase()) + tail); return r.ok ? await r.json() : null; } catch { return null; } };
+  const [j, st] = await Promise.all([get(''), get('/stats')]); if (!j && !st) return null;
+  return { ...(j && { name: j.name || '', avatar: /^https:\/\//.test(j.avatar || '') ? j.avatar : '' }), ...(st && { ratings: readStats(st) }) };
+}
+export function readStats(st) {
+  return Object.fromEntries(['rapid', 'blitz', 'bullet', 'daily'].map(c => [c, st['chess_' + c]?.last]).filter(x => x[1]?.rating).map(([c, l]) => [c, { rating: l.rating, at: l.date || 0 }]));
+}
+// The newest rating we know for each kind of game: from Chess.com itself, or from a loaded game when that is newer (or there is no connection).
+export function ratingsOf(games, known = {}) {
+  return ['blitz', 'rapid', 'bullet', 'daily'].map(c => {
+    const g = games.filter(g => g.timeClass === c && g.rating).sort((a, b) => b.endTime - a.endTime)[0], k = known[c]; return [c, g && (!k || g.endTime > k.at) ? g.rating : k?.rating];
+  }).filter(x => x[1]);
 }
 
 export function fromApi(g, user) {

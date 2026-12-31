@@ -1,7 +1,7 @@
 // The Profile tab: who you are, what you are good at, and your games.
 import { h, plural, date, pawn, moving } from './ui.js';
 import { SKILLS, POOL, MIN, SHIFT, counted, periods, extremes } from './skills.js';
-import { fetchPlayer } from './importer.js';
+import { fetchPlayer, ratingsOf } from './importer.js';
 import { ranking } from './focus.js';
 import { trainable } from './puzzles.js';
 
@@ -18,14 +18,14 @@ function chart(p, old) {
 }
 function head({ S, scoped }) {
   const all = scoped().sort((a, b) => b.endTime - a.endTime), face = h('span', { class: 'me' }, S.user[0].toUpperCase()), name = h('p', { class: 'quiet', hidden: true });
-  const put = m => { if (m?.name) { name.textContent = m.name; name.hidden = false; } if (m?.avatar) { const i = h('img', { src: m.avatar, alt: '', width: 64, height: 64, referrerpolicy: 'no-referrer', onload: () => face.replaceChildren(i) }); } };
+  const elo = h('p', { class: 'elo' }), rate = r => { const l = ratingsOf(S.games, r); elo.hidden = !l.length; elo.replaceChildren(...l.map(([c, x]) => h('span', {}, cap(c), ' ', h('b', {}, x)))); };
+  const put = m => { rate(m?.ratings); name.textContent = m?.name || ''; name.hidden = !m?.name; if (m?.avatar) { const i = h('img', { src: m.avatar, alt: '', width: 64, height: 64, referrerpolicy: 'no-referrer', onload: () => face.replaceChildren(i) }); } }; rate();
   (async () => {
-    const m = await S.store.get('me'); if (m) put(m); if (m && Date.now() - m.at < 864e5) return;
-    const store = S.store, now = await fetchPlayer(S.user); if (now && store === S.store) { await store.set('me', { ...now, at: Date.now() }); if (now.avatar !== m?.avatar || now.name !== m?.name) put(now); }
+    const store = S.store, m = await store.get('me'); if (m) put(m); if (m?.ratings && Date.now() - m.at < 6e4) return;
+    const now = await fetchPlayer(S.user); if (now && store === S.store) { const all = { ...m, ...now, at: Date.now() }; await store.set('me', all); put(all); }
   })().catch(() => {});
-  const kinds = ['rapid', 'blitz', 'bullet', 'daily'].map(c => [c, all.find(g => g.timeClass === c && g.rating)]).filter(x => x[1]);
   const n = r => all.filter(g => g.result === r).length, w = n('win'), d = n('draw'), l = n('loss');
-  return [h('div', { class: 'phead2' }, face, h('div', {}, h('h1', {}, S.user), name, kinds.length ? h('p', { class: 'elo' }, kinds.map(([c, g]) => h('span', {}, cap(c), ' ', h('b', {}, g.rating)))) : null)),
+  return [h('div', { class: 'phead2' }, face, h('div', {}, h('h1', {}, S.user), name, elo)),
     all.length ? h('div', { class: 'wdl' }, h('div', { class: 'bar3', 'aria-hidden': 'true' }, [['w', w], ['d', d], ['l', l]].map(([c, x]) => x ? h('i', { class: c, style: `flex:${x}` }) : null)), h('p', { class: 'small quiet num' }, `Last ${plural(all.length, 'game')}: ${w} won, ${plural(d, 'draw')}, ${l} lost`)) : null];
 }
 
