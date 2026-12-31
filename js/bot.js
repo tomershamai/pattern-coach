@@ -9,7 +9,8 @@ export const BOTS = [
   { id: 'omri', name: 'Moss', about: 'A little more careful', temp: 6, slip: .14, rate: 9 },
   { id: 'noa', name: 'Swipe', about: 'Sees many of your mistakes', temp: 4, slip: .06, rate: 7.7 },
   { id: 'viktor', name: 'Madame Quill', about: 'Makes few mistakes', temp: 2, slip: .015, rate: 3.5 },
-  { id: 'stone', name: 'Gravel', about: 'The strongest one. Very hard to beat', temp: 0, slip: 0 },
+  { id: 'stone', name: 'Gravel', about: 'Almost never gives away a piece', temp: 0, slip: 0 },
+  { id: 'tangle', name: 'Tangle', about: 'The strongest one. Plays eight games at the same time', temp: 0, slip: 0 },
 ];
 export const epd = fen => fen.split(' ').slice(0, 4).join(' ');
 // Winning chances, plus a little for raw material so a won game still gets finished.

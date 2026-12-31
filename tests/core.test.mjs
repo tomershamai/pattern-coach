@@ -204,7 +204,8 @@ test('puzzles: every position knows the move played before it', () => { for (con
 import { count, profile, periods, extremes, SKILLS, VERSION as SKV } from '../js/skills.js';
 const tally = (me, op) => ({ skills: { v: SKV, me, op }, endTime: 1 });
 test('skills: a clear difference is named, a small one is not', () => {
-  const p = profile([tally({ defence: [140, 200], attack: [82, 100] }, { defence: [180, 200], attack: [84, 100] })]);
+  const thirty = (a, b) => Array.from({ length: 30 }, () => tally(...[a, b].map(t => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.map(x => x / 30)])))));
+  const G = thirty({ defence: [140, 200], attack: [82, 100] }, { defence: [180, 200], attack: [84, 100] }), p = profile(G); assert.equal(profile([tally({ defence: [140, 200] }, { defence: [180, 200] })]).defence.level, -1, 'never a clear verdict from one game');
   assert.equal(p.defence.level, -2); assert.ok(p.defence.score < 30); assert.equal(p.attack.level, 0); assert.ok(Math.abs(p.attack.score - 50) < 6);
   assert.equal(p.endgame.level, null); assert.equal(p.endgame.score, 50); assert.equal(extremes(p).worst, 'defence');
 });
@@ -244,4 +245,40 @@ test('endgames and plans: moves are legal, and nothing is missing', () => {
 test('coach: both halves of a trade are named', () => {
   const l = lesson({ fen: '2k5/ppp4p/5q1r/2B2p2/4p3/2P2n1Q/PP3PPP/3R1R1K w - - 8 25', uci: 'h3h6', pattern: 'bad_trade', best: { score: { cp: 100 }, pv: ['g2f3'] }, reply: { score: { cp: 500 }, pv: ['f6h6'] } });
   assert.match(l.bad, /You take a rook, but then Qxh6 takes your queen/);
+});
+
+import { cleanPgn, PATTERNS } from '../js/core.js';
+import { nameQuiet, quietBad, deeds } from '../js/quiet.js';
+import { offered, byLoss, tally as countMarks, accuracy, KINDS, MARKS } from '../js/marks.js';
+import { habit } from '../js/focus.js';
+import { norm, NORMS } from '../js/levels.js';
+test('reader: two comments in a row do not break a game', () => {
+  const g = '1. e4 { [%clk 0:01:00] } 1... e5 { White offers draw } { [%clk 0:01:00] } 2. Nf3 *', c = new Chess(); assert.throws(() => new Chess().loadPgn(g)); c.loadPgn(cleanPgn(g)); assert.equal(c.history().length, 3); assert.equal([...g.matchAll(/%clk/g)].length, 2);
+});
+test('quiet mistakes: the cause decides the name', () => {
+  const s = cp => ({ cp }), fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4', e = (uci, best, reply) => ({ fen, uci, best, reply });
+  const harm = nameQuiet(e('h2h4', { score: s(60), pv: ['e1g1'] }, { score: s(90), pv: ['g8f6'] }), { score: s(-20), pv: ['g8f6'] }); assert.deepEqual([harm.pattern, harm.why], ['pawn_weak', 'harm']);
+  const plan = nameQuiet(e('a2a3', { score: s(200), pv: ['d2d4'] }, { score: s(20), pv: ['g8f6'] }), { score: s(20), pv: ['g8f6'] }); assert.equal(plan.pattern, 'their_plan');
+  const castle = nameQuiet(e('a2a3', { score: s(200), pv: ['e1g1'] }, { score: s(20), pv: ['g8f6'] }), { score: s(20), pv: ['d7d6'] }); assert.deepEqual([castle.pattern, castle.why], ['opening', 'castle']);
+  assert.equal(nameQuiet(e('a2a3', { score: s(20), pv: ['d2d3'] }, { score: s(-10), pv: ['g8f6'] }), { score: s(-10), pv: ['d7d6'] }), null);
+  assert.ok(/no move at all/.test(quietBad({ ...e('h2h4', { score: s(60), pv: ['e1g1'] }, { score: s(90), pv: ['g8f6'] }), ...harm }).text));
+  assert.ok(deeds(fen, 'e1g1').some(d => d.k === 'castle'));
+});
+test('marks: cutoffs, sacrifices and counting', () => {
+  assert.deepEqual([[0, true], [1, false], [4, false], [7, false], [12, false], [25, false]].map(x => byLoss(...x)), ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder']);
+  const c = new Chess('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'); assert.equal(offered(c.move('Qxf7#')), null);
+  const d = new Chess('6k1/5ppp/8/8/8/3B4/5PPP/6K1 w - - 0 1'), m = d.move('Bxh7+'); assert.equal(offered(m).sq, 'h7');
+  assert.equal(offered(new Chess().move('Nf3')), null);
+  const t = countMarks({ k: '2' + KINDS.indexOf('blunder') + '2' }, 'w'); assert.deepEqual([t.best, t.blunder], [[2, 0], [0, 1]]);
+  assert.ok(accuracy([[0, 0], [2, 0]], [50, 50, 50, 50]) > 99); assert.ok(accuracy([[0, 40], [2, 0]], [50, 10, 10, 10]) < 70); for (const k of KINDS) assert.ok(MARKS[k].sign && MARKS[k].what);
+});
+test('habit: only a clear difference from the level is called a habit', () => {
+  const g = (n, p) => Array.from({ length: 40 }, (_, i) => ({ endTime: i, analysis: { events: i < n ? [{ pattern: p, loss: 20 }] : [] } }));
+  const usual = Math.round(40 * norm('opening', 1200).mu); assert.equal(habit(g(usual, 'opening'), 1200), null); assert.equal(habit(g(20, 'opening'), 1200).pattern, 'opening'); assert.equal(habit(g(20, 'opening'), null), null); assert.equal(habit(g(20, 'opening').slice(0, 15), 1200), null);
+  for (const p of Object.keys(PATTERNS)) assert.ok(PATTERNS[p].noFocus || NORMS[p], p);
+});
+test('second puzzle file: legal, explained, and there is enough for every level', () => {
+  const L = JSON.parse(fs.readFileSync(new URL('../data/puzzles-2.json', import.meta.url))), ids = new Set();
+  for (const q of L) { assert.ok(!ids.has(q.id), q.id); ids.add(q.id); assert.equal(q.last?.length, 2, q.id); const c = new Chess(q.fen); for (const u of q.line || (q.uci ? [q.uci] : [])) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); if (q.uci && !q.calm) assert.ok(!/undefined|NaN/.test(explain(q)), q.id); }
+  for (const r of [1000, 1400, 1800, 2200, 2500]) assert.ok(L.filter(q => !q.calm && Math.abs(q.rating - r) < 200).length > 300, String(r));
 });

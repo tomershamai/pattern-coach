@@ -1,7 +1,9 @@
 // Shared building blocks: elements, the board, and the visual explanations.
 import { Chess } from '../vendor/chess.js';
 import { Chessground } from '../vendor/chessground.js';
-import { play, uciOf, winPct, classify, NAME } from './core.js';
+import { classifyDeep } from './quiet.js';
+import { MARKS } from './marks.js';
+import { cleanPgn, play, uciOf, winPct, NAME } from './core.js';
 import { lesson } from './ideas.js';
 import { arrive, hold, drop as letGo, settle } from './motion.js';
 
@@ -99,7 +101,8 @@ export function board(fen, { color = 'w', onMove, onTap, last, arrows = [], hit 
   };
   requestAnimationFrame(() => { if (!box.isConnected) return; api.cg = Chessground(inner, conf(fen, { onMove, onTap, last, arrows, hit })); grip = hold(api.cg, box); if (api.next) { api.cg.set(api.next); } });
   const fixed = live;                           // boards made live stay live; others wake only while a move is wanted
-  api.set = (f, o = {}) => { box.classList.toggle('play', !!(o.onMove || o.onTap)); const want = fixed || !!(o.onMove || o.onTap);
+  const badge = o => { box.querySelector('.badge')?.remove(); if (!o.badge) return; const [s, k] = o.badge, x = s.charCodeAt(0) - 97, y = 8 - +s[1], f = color === 'w'; box.append(h('i', { class: `badge mk mk-${k}`, 'aria-hidden': 'true', style: `left:${12.5 * ((f ? x : 7 - x) + 1)}%;top:${12.5 * (f ? y : 7 - y)}%` }, MARKS[k].sign)); };
+  api.set = (f, o = {}) => { queueMicrotask(() => badge(o)); box.classList.toggle('play', !!(o.onMove || o.onTap)); const want = fixed || !!(o.onMove || o.onTap);
     if (want !== live && api.cg) { live = want; api.cg.destroy(); const n = h('div'); box.replaceChildren(n); api.cg = Chessground(n, conf(f, o)); api.fen = f; return; }
     live = want; const c = conf(f, o); if (api.cg) { const was = new Map(api.cg.state.pieces), old = api.fen; api.fen = f; api.cg.cancelMove(); if (old !== f) settle(api.cg); api.cg.set(c); if (old !== f) arrive(api.cg, was, o.last, matedKing(f)); } else { api.next = c; api.fen = f; } };
   return api;
@@ -122,7 +125,7 @@ export function drop({ label, list, art, now, pick, host = document }) {
 // The opponent's last move in one of your own games, just before a given ply.
 const played = new WeakMap();
 export function lastMove(g, ply) {
-  if (!played.has(g)) { const c = new Chess(); try { c.loadPgn(g.pgn); } catch { /* no moves to show */ } played.set(g, c.history({ verbose: true })); }
+  if (!played.has(g)) { const c = new Chess(); try { c.loadPgn(cleanPgn(g.pgn)); } catch { /* no moves to show */ } played.set(g, c.history({ verbose: true })); }
   const m = played.get(g)[ply - 1]; return m ? [m.from, m.to] : undefined;
 }
 // From here on the board marks their last move whenever it shows this position.
@@ -165,7 +168,7 @@ export function lineTab(kind, label, fen, moves, show, fallback, say) {
 export const MISSED = { missed_capture: 'You missed a free piece', missed_tactic: 'You missed a tactic', missed_mate: 'You missed checkmate', wrong_capture: 'There was a better capture', endgame: 'Too slow' };
 export function fromEvent(ev, { reveal = true } = {}) {
   const l = lesson(ev), san = u => play(new Chess(ev.fen), u).san, tabs = [];
-  const missed = !l.bad && MISSED[ev.pattern];
+  const missed = !l.bad && (ev.pattern === 'missed_capture' && ev.piece === 'p' ? 'You missed a free pawn' : MISSED[ev.pattern]);
   const lost = { walked_into_tactic: `Loses about ${ev.lost} points`, allowed_mate: 'Allows checkmate', king_exposed: 'Many checks', lost_pawn: 'Loses a pawn', passed_pawn: 'Their pawn is hard to stop' }[ev.pattern] || 'No clear reason';
   if (reveal && ev.uci && ev.reply?.pv.length) tabs.push(missed ? lineTab('bad', san(ev.uci), ev.fen, [ev.uci], { step: 0, pre: true, short: missed }, missed, `${san(ev.uci)} misses this chance.`) : lineTab('bad', san(ev.uci), ev.fen, [ev.uci, ...ev.reply.pv], l.badShow, lost, l.bad)); if (l.soft && tabs[0]) tabs[0].soft = true;
   if (ev.best.pv.length) tabs.push(lineTab('good', san(ev.best.pv[0]), ev.fen, ev.best.pv, l.goodShow, 'Best move', l.good));
@@ -176,7 +179,7 @@ export async function judge(eng, fen, u, best) {
   best ||= await eng.eval(fen, 100000, true); const f = after(fen, u), mate = new Chess(f).isCheckmate(), reply = await eng.eval(f, 100000, true);
   const loss = winPct(best.score) - 100 + winPct(reply.score), ok = mate || u === best.pv[0] || (best.score.mate > 0 && best.score.mate <= 3 ? reply.score.mate < 0 : loss < 6);
   if (ok) { const d = fromEvent({ fen, uci: null, reply: null, best: { score: best.score, pv: [u, ...reply.pv] }, pattern: 'drift' }, { reveal: false }), tab = d.tabs[0]; if (mate) tab.cap = 'Checkmate'; else if (tab.cap === 'Best move' && u !== best.pv[0]) tab.cap = 'Also a good move'; return { ok, tab: Object.assign(tab, { cue: d.cue?.[0] === 'Remember' ? null : d.cue }) }; }
-  const d = fromEvent({ fen, uci: u, loss, best, reply, ...classify(fen, u, best, reply) });
+  const d = fromEvent({ fen, uci: u, loss, best, reply, ...await classifyDeep(fen, u, best, reply, eng, true) });
 return { ok, tab: Object.assign(d.tabs[0], { cue: d.cueFor === 'bad' ? d.cue : null }) };
 }
 // The bubble never changes size. If the coach has more to say than fits, the text gets a little smaller.
@@ -204,9 +207,10 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
     b.set(after(F, u), { last: sq2(u) }); box.replaceChildren(talk(null, `${san}? Let me check…`), acts(h('button', { class: 'main', onclick: () => back(from) }, 'Back to the moves')));
     let first, best, rep; try { first = explore.best || await eng.eval(explore.fen, 100000, true); best = await eng.eval(F, 100000, true); rep = await eng.eval(after(F, u), 100000, true); } catch { return back(from); }
     if (!box.isConnected || t.fens[k] !== F) return;
+    const named = await classifyDeep(F, u, best, rep, eng, true).catch(() => ({ pattern: 'drift' })); if (!box.isConnected || t.fens[k] !== F) return;
     const now = Math.round(100 - winPct(rep.score)), was = Math.round(winPct(first.score)), holds = was - now < 8 || now >= 60, over = new Chess(after(F, u)).isGameOver();
     const x = over ? lineTab(holds ? 'good' : 'bad', san, F, [u], null, 'The game ends here') : holds ? lineTab('good', san, F, [u, ...rep.pv], null, 'This move works', `After ${san}, your chance to win is still about ${now}%.`)
-      : fromEvent({ fen: F, uci: u, loss: Math.max(0, winPct(best.score) - now), best, reply: rep, ...classify(F, u, best, rep) }).tabs[0];
+      : fromEvent({ fen: F, uci: u, loss: Math.max(0, winPct(best.score) - now), best, reply: rep, ...named }).tabs[0];
     if (!holds && !over && !x.said) Object.assign(x, { cap: 'Your position is still worse', say: `Your chance to win is about ${now}%. Before the mistake, it was ${was}%.` });
     main0 = from; intro = holds ? `${san} works` : `${san}?`; run(x, 1);
   };

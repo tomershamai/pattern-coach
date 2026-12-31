@@ -1,9 +1,10 @@
 // The Practice screen: the opening against someone who leaves the script, with the coach reading each move.
 import { Chess } from '../vendor/chess.js';
-import { play, winPct, classify, NAME, seeSquare } from './core.js';
+import { classifyDeep } from './quiet.js';
+import { play, winPct, NAME, seeSquare } from './core.js';
 import { h, plural, showFit, board, sq2, demo, MISSED, once, after, talk, acts, taken, cheer, flash } from './ui.js';
 import { guess, loadNet } from './human.js';
-import { key, level, tree, met, entries, reply, tells, todo } from './practice.js';
+import { key, level, tree, met, entries, careful, reply, tells, todo } from './practice.js';
 import { partner, OPEN_LIMIT, second } from './play.js';
 import { drawWhy } from './core.js';
 import { BOTS, botMove } from './bot.js';
@@ -34,7 +35,7 @@ export async function practise(ctx, course, back) {
     else {
       if (!net) await getting; if (!on()) return;
       const mode = off ? 'free' : book.length && booked < stay ? 'book' : 'leave';
-      if (net) { m = reply({ fen, people: guess(net, moves), own: real.get(key(fen)), book, mode, temp: lv.temp, seen: rec.seen }); u = m.uci; }
+      if (net) { let ps = guess(net, moves); if (mode !== 'book' && lv.care && Math.random() < lv.care) ps = await careful(ps, fen, eng, lv.tol, lv.nodes); if (!on()) return; m = reply({ fen, people: ps, own: real.get(key(fen)), book, mode, temp: lv.temp, seen: rec.seen }); u = m.uci; }
       else u = mode === 'book' ? book[Math.floor(Math.random() * book.length)].uci : await botMove(fen, partner(ctx), eng).catch(() => null);
       if (!u) return broken();
     }
@@ -91,7 +92,7 @@ export async function practise(ctx, course, back) {
     // Without help beforehand, their move is explained afterwards.
     const theirs = !guided && x && !x.scripted && x.t.text && !(x.t.slow && x.cost < 3) ? ` Now look at their ${x.san}: ${lower(x.t.text)}` : '';
     // Smaller mistakes are kept for the end of the round instead of being pointed out move by move.
-    if (loss >= 12) small.push({ fen, uci: u, ply: moves.length, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: rep.score, pv: rep.pv }, ...classify(fen, u, best, rep) });
+    if (loss >= 12) small.push({ fen, uci: u, ply: moves.length, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: rep.score, pv: rep.pv }, ...await classifyDeep(fen, u, best, rep, eng, true) }); if (!on()) return;
     if (loss >= 6) said(strict ? talk(`${san} is OK`, `${bestSan} was better.${theirs}`) : talk(san, `${does}${theirs}`.trim() || null));
     else said(talk(x?.cost >= 8 && loss < 3 ? `Good, you used their mistake` : book.length ? `${san} is also good` : `${san} is good`, `${does || 'It is a safe move.'}${book.length ? ` In your lesson, you played ${book[0].san}.` : ''}${theirs}`, { tone: 'good' }));
     commit(u);

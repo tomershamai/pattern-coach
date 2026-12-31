@@ -1,6 +1,7 @@
 // Playing a bot, with a coach that steps in when a move goes wrong.
 import { Chess } from '../vendor/chess.js';
-import { play, uciOf, winPct, classify, threatened, seeSquare, NAME, PATTERNS, drawWhy } from './core.js';
+import { classifyDeep } from './quiet.js';
+import { cleanPgn, play, uciOf, winPct, threatened, seeSquare, NAME, PATTERNS, drawWhy } from './core.js';
 import { guess, loadNet } from './human.js';
 import { CAST, person } from './practice.js';
 import { BOTS, botMove, epd } from './bot.js';
@@ -22,7 +23,7 @@ export const OPEN_LIMIT = { calm: 25, normal: 14, strict: 7 };
 export async function second(eng, fen, u, limit) {
   const next = after(fen, u), best = await eng.eval(fen, 250000, true), rep = await eng.eval(next, 250000, true), loss = winPct(best.score) - 100 + winPct(rep.score);
   if (loss < limit || best.pv[0] === u) return null;
-  const ev = { fen, uci: u, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: rep.score, pv: rep.pv }, ...classify(fen, u, best, rep) }, d = fromEvent(ev), tab = d.tabs[0];
+  const ev = { fen, uci: u, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: rep.score, pv: rep.pv }, ...await classifyDeep(fen, u, best, rep, eng, true) }, d = fromEvent(ev), tab = d.tabs[0];
   return { ev, d, tab, clear: tab.said && !tab.soft || loss >= 25 };                          // clear: there is something concrete to say
 }
 export const partner = ctx => BOTS.find(b => b.id === ctx.S.set.partner) || closest(ctx.analysed(ctx.scoped()).slice(-30)) || BOTS[1];
@@ -39,7 +40,7 @@ export async function wonGames(ctx) {
   return out;
 }
 export function playWon(ctx, { g, e }) {
-  const c = new Chess(); let moves; try { c.loadPgn(g.pgn); moves = c.history({ verbose: true }).slice(0, e.ply).map(uciOf); } catch { return; }
+  const c = new Chess(); let moves; try { c.loadPgn(cleanPgn(g.pgn)); moves = c.history({ verbose: true }).slice(0, e.ply).map(uciOf); } catch { return; }
   const at = new Chess(); moves.forEach(u => play(at, u)); if (at.fen().split(' ')[0] !== e.fen.split(' ')[0]) return;
   ctx.playFrom({ bot: partner(ctx).id, color: g.color, coach: true, moves, events: [], base: moves.length, won: { id: e.id, opp: g.opponent, pct: Math.round(winPct(e.best.score)) } });
 }
@@ -95,7 +96,7 @@ export async function playFrom(ctx, game) {
     const checks = stat.n ? ` The coach asked you ${plural(stat.n, 'question')}. You got ${stat.ok} right.` : '';
     const ev = P.events, kept = ev.filter(e => !e.back).length;
     tools(talk(P.won && mated ? 'This time you won it!' : text, (why ? why + ' ' : '') + (ev.length ? `You made ${plural(ev.length, 'big mistake')}${ev.length > kept ? ` and took back ${ev.length - kept}` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Do you want to play again?' : P.coach ? 'No big mistakes. Well played.' : 'Next time, turn the coach on. Then I will show you your big mistakes.') + checks, { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
-      acts( ev.length ? btn('See my mistakes', () => ctx.review(record()), 'main') : null, P.moves.length > 1 ? btn('Replay', () => ctx.replay(record(), P.moves.length)) : null, P.won ? mated ? null : btn('Try again', () => playFrom(ctx, { ...P, moves: P.moves.slice(0, base), events: [] })) : btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, ask: P.ask, moves: [], events: [] })), btn(P.won ? 'More games' : 'Other bots', () => ctx.go('play'))));
+      acts(P.moves.length > 9 ? btn('Game review', () => ctx.review(record()), 'main') : P.moves.length > 1 ? btn('Replay', () => ctx.replay(record(), P.moves.length)) : null, P.won ? mated ? null : btn('Try again', () => playFrom(ctx, { ...P, moves: P.moves.slice(0, base), events: [] })) : btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, ask: P.ask, moves: [], events: [] })), btn(P.won ? 'More games' : 'Other bots', () => ctx.go('play'))));
   }
   const record = () => ({ opponent: bot.name, color: me, pgn: ch.pgn(), analysis: { events: P.events }, back: () => ctx.go('play'), result: ch.isCheckmate() ? ch.turn() === me ? 'loss' : 'win' : ch.isGameOver() ? 'draw' : null });
   function over() {

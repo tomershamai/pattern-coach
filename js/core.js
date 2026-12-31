@@ -23,13 +23,20 @@ export const PATTERNS = {
   passed_pawn:  { title: 'Losing the pawn race', short: 'Pawn races', habit: 'When a pawn is close to the last row, count the moves. Can it be stopped? Whose pawn becomes a queen first?', what: 'A pawn race: both sides try to move a pawn to the last row first, to make a new queen.' },
   opening:      { title: 'Breaking opening rules', short: 'Opening rules', habit: 'At the start: bring out a new piece on each move, do not use your queen early, and castle.' },
   endgame:      { title: 'Playing endgames too slowly', short: 'Slow endgames', habit: 'When few pieces are left, use your king and push your passed pawns.', what: 'The endgame is the last part of the game, when few pieces are left. A passed pawn has no enemy pawn that can stop it.' },
+  their_plan:   { title: 'Not stopping your opponent’s plan', short: 'Their plan', habit: 'Before you choose a move, ask: what would they play if I did nothing? Can I stop it?', what: 'A move that stops the other player’s plan before it starts is called prophylaxis in chess books.' },
+  initiative:   { title: 'Playing slowly when you could attack', short: 'Slow moves', habit: 'Look for a safe move that attacks something. Then they must answer you.', what: 'The player who makes the threats has the initiative. The other player can only answer.' },
+  passive:      { title: 'Leaving your pieces on bad squares', short: 'Sleeping pieces', habit: 'When there is nothing to attack, find your worst piece and give it a better square.', what: 'Chess books call a piece that does very little a passive piece. An active piece can reach many squares.' },
+  pawn_break:   { title: 'Missing the right pawn move', short: 'Pawn breaks', habit: 'When your pieces have no good squares, ask: which pawn move opens a line for them?', what: 'A pawn break is a pawn move that attacks an enemy pawn, to open lines for your pieces.' },
+  pawn_weak:    { title: 'Pawn moves that make you weaker', short: 'Weak pawn moves', habit: 'A pawn can not go back. Before you push it, ask: which squares does it stop protecting?', what: 'A square that your pawns can not protect any more is called a weak square, or a hole.' },
+  trade:        { title: 'Equal trades at the wrong moment', short: 'Trade timing', habit: 'Before an equal trade, ask: which piece is better, mine or theirs? Keep your good pieces.', what: 'In an equal trade both players lose the same number of points. It can still help one side more.' },
+  bad_square:   { title: 'Moving a good piece to a worse square', short: 'Worse squares', habit: 'Before you move a piece, ask: what does it do now, and will it do more on the new square?' },
   drift:        { title: 'Other mistakes', short: 'Other', habit: 'These moves cost you, but the app found no clear reason. The app never chooses them for your training.', noFocus: true },
 };
 
 // Version 1 filed anything it couldn't name under these. Re-sort them with the current rules.
 const CATCH_ALL = ['endgame', 'opening', 'drift'];
 export function resort(e) {
-  if (!CATCH_ALL.includes(e.pattern)) return e;
+  if (!CATCH_ALL.includes(e.pattern) || e.quiet) return e;
   const { pattern, promo, why, side, square, piece, ...rest } = e;
   return { ...rest, ...classify(e.fen, e.uci, e.best, e.reply) };
 }
@@ -41,6 +48,8 @@ export function winPct(s) {
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
 
+// Two comments in a row ("White offers draw" next to the clock) are legal, but the reader stops there.
+export const cleanPgn = p => p.replace(/\}\s*\{/g, ' ');
 export const uciOf = m => m.from + m.to + (m.promotion || '');
 export const other = c => (c === 'w' ? 'b' : 'w');
 export function play(ch, uci) {
@@ -233,11 +242,18 @@ export function explain(ev) {
     case 'missed_capture': return `You could win their ${lost} on ${ev.square}. ${b} takes it, and you gain ${pts(ev.gain)}.`;
     case 'missed_tactic': return `You could win material with ${b}: ${sanLine(fen, best.pv).join(' ')}.`;
     case 'passed_pawn': return ev.side === 'runs' ? `After ${played}, you can't stop ${r}. Their passed pawn gets closer to becoming a queen.${better}` : ev.side === 'them' ? `After ${played}, one of their pawns becomes a queen: ${sanLine(aFen, reply.pv, 8).join(' ')}.${better}` : `You could turn a pawn into a queen: ${sanLine(fen, best.pv, 8).join(' ')}.`;
-    case 'king_exposed': return `After ${played}, your king is not safe. They can give many checks: ${sanLine(aFen, reply.pv).join(' ')}.${better}`;
+    case 'king_exposed': return ev.why === 'step' ? `${played} moves your king to a worse square.${better}` : `After ${played}, your king is not safe. They can give many checks: ${sanLine(aFen, reply.pv).join(' ')}.${better}`;
     case 'lost_pawn': return ev.why === 'later' ? `${played} loses a pawn: ${sanLine(aFen, reply.pv).join(' ')}.${better}` : `After ${played}, they can take your pawn on ${ev.square} with ${r}.${better}`;
     case 'wrong_capture': return ev.why === 'piece' ? `It was right to take on ${ev.square}, but you used the wrong piece. ${b} was better.` : `There was a better capture: ${b} takes the ${NAME[ev.piece]} on ${ev.square}.`;
     case 'opening': return ({ grab: `${played} takes a pawn with your queen, but then your opponent gets a strong attack.`, chased: `After ${played}, they can play ${r}. It attacks your ${NAME[ev.piece]}, so you must move it again.`, queen: `${played} brings your queen out too early. Bring out your knights and bishops first.`, king: `After ${played}, you can't castle any more.`, castle: `This was a good time to castle and make your king safer.`, twice: `${played} moves the same ${mine} again, but other pieces have not moved yet.`, edge: `${played} does not help your pieces come out. Bring out a new piece first.` }[ev.why] || `${played} was not the best move here.`) + better;
-    case 'endgame': return (ev.why === 'king' ? `Your king should help here.` : `You should push your passed pawn here.`) + better;
+    case 'endgame': return (ev.why === 'step' ? `${played} moves your king to a worse square.` : ev.why === 'king' ? `Your king should help here.` : `You should push your passed pawn here.`) + better;
+    case 'their_plan': return `${played} does not stop your opponent's plan${r ? `: ${r}` : ''}.${better}`;
+    case 'initiative': return `${played} is too slow. You had a strong active move.${better}`;
+    case 'passive': return `${played} does not help your pieces. One of them needed a better square.${better}`;
+    case 'pawn_break': return `${played} misses the right pawn move.${better}`;
+    case 'pawn_weak': return `${played} makes your position weaker, and a pawn can't go back.${better}`;
+    case 'trade': return (ev.why === 'missed' ? `This was a good moment for a trade.` : `${played} is an equal trade, but it helps your opponent more.`) + better;
+    case 'bad_square': return `Your ${mine} was better on its old square.${better}`;
     default: return `${played} made your position worse, but the app found no single clear reason.${better}`;
   }
 }

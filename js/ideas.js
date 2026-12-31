@@ -2,6 +2,7 @@
 // can be proven, it says so instead of guessing.
 import { Chess } from '../vendor/chess.js';
 import { VAL, NAME, PATTERNS, play, other, uciOf, seeSquare, gainOf, flipTurn, isPassed, isEndgame, winPct } from './core.js';
+import { quietBad, goodDeed, nextDeed } from './quiet.js';
 
 export const CUES = {
   fork: ['Fork', 'A fork is one piece that attacks two pieces at the same time. Usually only one of them can be saved. Knights and queens do this most often, and many forks start with a check.', 'One piece attacks two pieces.', 'fork'],
@@ -30,8 +31,8 @@ export function whyLoose(ch, uci, who) {
   const s = uci.slice(2, 4), v = ch.get(s), a = ch.get(uci.slice(0, 2)), S = ch.turn(), O = other(S);
   if (!v) return { cue: 'loose', text: 'a pawn can take it with the special move called en passant', short: 'Taken en passant' };
   const guards = ch.attackers(s, O), hits = ch.attackers(s, S);
-  if (!guards.length) return { cue: 'loose', text: `nothing protects it`, short: `Nothing protects the ${NAME[v.type]}` };
   const c = new Chess(ch.fen()); play(c, uci); const back = c.moves({ verbose: true }).filter(m => m.to === s);
+  if (!guards.length && !back.length) return { cue: 'loose', text: `nothing protects it`, short: `Nothing protects the ${NAME[v.type]}` };      // a piece behind the attacker can still take back
   if (!back.length) {
     const g = guards.map(q => [q, ch.get(q).type]), only = g.length === 1;
     if (g.every(x => x[1] === 'k')) return { cue: 'count', text: `only ${who(O)} king protects it, and the king can't take back, because another piece attacks that square`, short: `The king can't take back` };
@@ -40,7 +41,7 @@ export function whyLoose(ch, uci, who) {
     return { cue: 'pinned', text: only ? `${who(O)} ${NAME[p[1]]} on ${p[0]} is pinned, so it can't really protect the ${NAME[v.type]}` : `the pieces that protect it are pinned, so they can't take back`, short: `The ${NAME[p[1]]} is pinned`, extra: p[0] };
   }
   if (VAL[a.type] < VAL[v.type]) return { cue: 'cheap', text: `a ${NAME[a.type]} is worth less than a ${NAME[v.type]}`, short: `${who(S) === 'your' ? 'You' : 'They'} win a ${NAME[v.type]} for a ${NAME[a.type]}` };
-  if (hits.length > guards.length) return { cue: 'count', text: `${hits.length} pieces attack it, but only ${guards.length} protect${guards.length === 1 ? 's' : ''} it`, short: `${hits.length} attackers, ${guards.length} protector${guards.length > 1 ? 's' : ''}`, all: hits };
+  if (guards.length && hits.length > guards.length) return { cue: 'count', text: `${hits.length} pieces attack it, but only ${guards.length} protect${guards.length === 1 ? 's' : ''} it`, short: `${hits.length} attackers, ${guards.length} protector${guards.length > 1 ? 's' : ''}`, all: hits };
   return { cue: 'count', text: `after all the trades on that square, ${who(S) === 'your' ? 'you' : 'they'} win more`, short: `${who(S) === 'your' ? 'You' : 'They'} win more in the trades` };
 }
 
@@ -153,9 +154,11 @@ export function forced(fen, pv) {
 // Why the played move fails.
 export function whyBad(ev) {
   const b = new Chess(ev.fen), me = b.turn(), w = who(me), a = new Chess(ev.fen), m = play(a, ev.uci), r = ev.reply.pv[0]; if (!r) return null;
+  if (ev.quiet) { const q = quietBad(ev); if (q) return q; }
   if (['missed_capture', 'missed_tactic', 'missed_mate', 'wrong_capture', 'endgame'].includes(ev.pattern) ) return null;
   if (ev.side === 'you') return ev.best.pv.some(u => u[4]) ? { text: `Your pawn could reach the last row and become a new piece. After ${m.san} you lose this chance.`, cue: 'promo', show: null } : null;
-  const idea = findIdea(a.fen(), ev.reply.pv, w), rm = play(new Chess(a.fen()), r), out = [];
+  const rm = play(new Chess(a.fen()), r), out = [];
+  let idea = findIdea(a.fen(), ev.reply.pv, w); if (idea?.step === 0 && m.captured && rm.to === m.to && VAL[m.captured] >= VAL[rm.captured]) idea = null;      // taking back in an equal trade wins nothing
   if (['hung_piece', 'left_undefended', 'ignored_threat', 'bad_trade'].includes(ev.pattern)) {
     const c = whatChanged(ev, r.slice(2, 4), w), l = whyLoose(a, r, w);
     if (c) out.push(c);
@@ -192,10 +195,11 @@ function quiet(ev, a, m, w) {
   }
   // The better move wins material in its line, and this one does not.
   const gain = (fen, pv, took) => { const d = new Chess(fen), s = d.turn(); let v = took || 0; for (const u of pv.slice(0, 8)) { let x; try { x = play(d, u); } catch { break; } v += (x.color === s ? 1 : -1) * ((x.captured ? VAL[x.captured] : 0) + (x.promotion ? 8 : 0)); } return v; };
-  const best = gain(ev.fen, ev.best.pv), here = -gain(a.fen(), ev.reply.pv) + (m.captured ? VAL[m.captured] : 0), bs = play(new Chess(ev.fen), ev.best.pv[0]).san;
-  if (best >= 1 && best - here >= 1) return { soft: true, text: `${bs} wins about ${best} point${best > 1 ? 's' : ''} in the next moves. After ${m.san} you ${here > 0 ? `win only ${here}` : 'do not win them'}.`, cue: null, show: { step: 0, short: 'You win less this way', hit: [], arrows: [] } };
+  const best = gain(ev.fen, ev.best.pv), here = -gain(a.fen(), ev.reply.pv) + (m.captured ? VAL[m.captured] : 0);
+  if (best >= 1 && best - here >= 1) return { soft: true, text: `Another move wins about ${best} point${best > 1 ? 's' : ''} in the next moves. After ${m.san} you ${here > 0 ? `win only ${here}` : 'do not win them'}.`, cue: null, show: { step: 0, short: 'You win less this way', hit: [], arrows: [] } };
   const from = Math.round(winPct(ev.best.score)), to = Math.round(100 - winPct(ev.reply.score));
-  return { soft: true, text: `${L[0].x.captured ? `${L[0].x.san} takes your ${NAME[L[0].x.captured]}, and the moves after it are better for your opponent.` : `You lose no piece immediately, but ${L[0].x.san} is a strong answer.`} Your chance to win goes from ${from}% to ${to}%. Compare it with ${bs}.`, cue: null, show: { step: 0, short: 'A strong answer', hit: [], arrows: [ev.reply.pv[0].slice(0, 4)] } };
+  if (m.captured && L[0].x.to === m.to && VAL[m.captured] === VAL[L[0].x.captured]) return { soft: true, text: `The trade itself is equal: a ${NAME[m.captured]} for a ${NAME[L[0].x.captured]}. But after ${L[0].x.san}, your chance to win goes from ${from}% to ${to}%.`, cue: null, show: { step: 0, short: 'Equal, but not the best moment', hit: [], arrows: [ev.reply.pv[0].slice(0, 4)] } };
+  return { soft: true, text: `${L[0].x.captured ? `${L[0].x.san} takes your ${NAME[L[0].x.captured]}, and the moves after it are better for your opponent.` : `You lose no piece immediately, but ${L[0].x.san} is a strong answer.`} Your chance to win goes from ${from}% to ${to}%.`, cue: null, show: { step: 0, short: 'A strong answer', hit: [], arrows: [ev.reply.pv[0].slice(0, 4)] } };
 }
 
 // What the better move does. Up to two reasons, strongest first.
@@ -231,6 +235,7 @@ export function whyGood(ev) {
       else if (!still && !a.inCheck() && a.get(rm.from)?.color === O) add(real ? `Now they can't play ${rm.san.replace(/[+#]/, '')}.` : `It also keeps your ${safe} safe.`, 'loose', `It stops ${rm.san.replace(/[+#]/, '')}`, [], [u.slice(0, 4)]);
     }
   }
+  if (ev.stops && ev.plan) { const p = play(flipTurn(ev.fen) && new Chess(flipTurn(ev.fen)), ev.plan).san.replace(/[+#]/, ''); if (!out.some(t => t.includes(p))) add(ev.stops === 'cant' ? `It stops their plan: now they can't play ${p}.` : `It stops their plan: now ${p} does not work.`, null, 'It stops their plan', [ev.plan.slice(2, 4)], [u.slice(0, 4)]); }
   if (/O-O/.test(m.san)) add('Castling moves your king to a safer place and brings your rook into the game.', 'mate', 'Your king is safer');
   if (out.length < 2 && !idea) {
     if (m.captured && VAL[m.captured] >= 3 && seeSquare(a, m.to) >= VAL[m.captured]) add(`It trades your ${NAME[m.piece]} for their ${NAME[m.captured]}.`, 'count', 'An equal trade', [], [u.slice(0, 4)]);
@@ -244,6 +249,12 @@ export function whyGood(ev) {
     const t = pieces(a, O).filter(p => !'pk'.includes(p.type) && a.attackers(p.square, me).includes(m.to) && (VAL[p.type] > VAL[a.get(m.to).type] || !a.attackers(p.square, O).length) && !(b.attackers(p.square, me).includes(m.from))).sort((x, y) => VAL[y.type] - VAL[x.type])[0];
     if (t && seeSquare(a, m.to) < 1) add(`It attacks their ${NAME[t.type]} on ${t.square}, so they must answer.`, 'chase', `Attacks their ${NAME[t.type]}`, [t.square], [m.to + t.square]);
     else if (a.inCheck() && seeSquare(a, m.to) < 1) add('It is a safe check, and they must answer it.', 'chase', 'A safe check', [], [u.slice(0, 4)]);
+  }
+  if (!out.length) { const d = goodDeed(ev.fen, u); if (d) add(d.text, null, d.short, d.hit, d.arrows); }
+  if (!out.length) {
+    const near = pieces(b, me).filter(p => !'pk'.includes(p.type) && p.square !== m.from && b.attackers(p.square, O).length && !b.attackers(p.square, me).includes(m.from) && a.attackers(p.square, me).includes(m.to)).sort((x, y) => VAL[y.type] - VAL[x.type])[0];
+    if (near) add(`It gives more protection to your ${NAME[near.type]} on ${near.square}, which is under attack.`, null, `It protects your ${NAME[near.type]}`, [near.square], [m.to + near.square]);
+    else { const d = nextDeed(ev.fen, ev.best.pv); if (d) { out.push(d.text); show = d; } }
   }
   return out.length ? { text: out.join(' '), cue, show } : null;
 }

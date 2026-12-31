@@ -14,19 +14,23 @@ const NETS = [1100, 1300, 1500, 1700, 1900];
 // Below the weakest network, people's choices are more scattered. 1.25 fitted best on 958 moves by real opponents rated 340 to 430.
 // Chosen characters: network and how scattered its choices are. Strength was checked by letting each play itself (costly moves per 100).
 // Third: how often a character looks again for a blunder before moving. Fourth: how unlikely a move may be.
-export const CAST = { pip: [1100, 2.2, 0, .07], dana: [1100, 1.25, 0], omri: [1300, .8, 0], noa: [1500, .6, .25], viktor: [1700, .4, .75], stone: [1900, .3, 1] };
-// A human-like choice, without the moves that lose something, when the character looks twice.
+// Fifth: how much a move may lose when it looks again, in win-chance points. Sixth: how long it looks.
+export const CAST = { pip: [1100, 2.2, 0, .07], dana: [1100, 1.25, 0], omri: [1300, .8, 0], noa: [1500, .6, .25], viktor: [1700, .4, .75], stone: [1900, .3, 1, .12, 4], tangle: [1900, .3, 1, .12, 1.5, 120000] };
+// Keeps the human-like choices that lose nothing. Above 1900 there is no network of human moves, so stronger players are made this way.
+export async function careful(people, fen, engine, tol = 8, nodes = 30000) {
+  const v = await engine.moves(fen, 24, nodes), top = v.length ? winPct(v[0].score) : 0, ok = new Set(v.filter(x => top - winPct(x.score) < tol).map(x => x.uci)), k = people.filter(m => ok.has(m.uci));
+  return k.length ? k : v[0] ? [{ ...people.find(m => m.uci === v[0].uci), uci: v[0].uci, san: play(new Chess(fen), v[0].uci).san, p: 1 }] : people;
+}
 export async function person(id, people, fen, engine, rnd = Math.random) {
-  const [, temp, care, low] = CAST[id]; let l = people;
-  if (rnd() < care) { const v = await engine.moves(fen, 24, 30000), top = v.length ? winPct(v[0].score) : 0, ok = new Set(v.filter(x => top - winPct(x.score) < (id === 'stone' ? 4 : 8)).map(x => x.uci)), k = people.filter(m => ok.has(m.uci)); if (k.length) l = k; else if (v[0]) return v[0].uci; }
+  const [, temp, care, low, tol, nodes] = CAST[id], l = rnd() < care ? await careful(people, fen, engine, tol, nodes) : people;
   return reply({ fen, people: l, temp, low, rnd }).uci;
 }
 export function level(games, pick) {
-  if (CAST[pick]) return { rating: null, pick, net: CAST[pick][0], temp: CAST[pick][1] };
+  if (CAST[pick]) return { rating: null, pick, net: CAST[pick][0], temp: CAST[pick][1], care: CAST[pick][2], tol: CAST[pick][4], nodes: CAST[pick][5] };
   const r = [...games].sort((a, b) => b.endTime - a.endTime).slice(0, 20).map(g => +g.oppRating).filter(x => x > 0);
   if (!r.length) return { rating: null, net: 1100, temp: 1 };
   const rating = Math.round(r.reduce((a, b) => a + b, 0) / r.length), l = toLichess(rating);
-  return { rating, net: NETS.reduce((a, b) => (Math.abs(b - l) < Math.abs(a - l) ? b : a)), temp: l < 1000 ? 1.25 : 1 };
+  return { rating, net: NETS.reduce((a, b) => (Math.abs(b - l) < Math.abs(a - l) ? b : a)), temp: l < 1000 ? 1.25 : 1, care: Math.max(0, Math.min(.6, (l - 1900) / 1000)) };
 }
 
 // ---------- what is known about the opening ----------

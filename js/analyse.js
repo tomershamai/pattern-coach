@@ -1,6 +1,7 @@
 // Runs one game through the engine and returns its costly moves.
 import { Chess } from '../vendor/chess.js';
-import { winPct, classify, uciOf, COSTLY, NODES } from './core.js';
+import { winPct, uciOf, cleanPgn, COSTLY, NODES } from './core.js';
+import { classifyDeep } from './quiet.js';
 import { count } from './skills.js';
 
 export { NODES };
@@ -9,7 +10,7 @@ export const VERIFY = 100000;
 export function parseClock(s) { const p = s.split(':').map(Number); return p.reduce((a, b) => a * 60 + b, 0); }
 
 export async function analyseGame(game, engine, { onProgress, cancelled } = {}) {
-  const ch = new Chess(); ch.loadPgn(game.pgn);
+  const ch = new Chess(); ch.loadPgn(cleanPgn(game.pgn));
   const moves = ch.history({ verbose: true });
   const clocks = [...game.pgn.matchAll(/\[%clk\s+([\d:.]+)\]/g)].map(m => parseClock(m[1]));
   const hasClk = clocks.length === moves.length && !String(game.timeControl).includes("/"); // daily games have no useful clock
@@ -41,7 +42,7 @@ export async function analyseGame(game, engine, { onProgress, cancelled } = {}) 
         const wBefore = winPct(best.score);
         events.push({ id: `${game.id}#${i}`, gameId: game.id, ply: i, fen: m.before, uci, loss: Math.round(loss * 10) / 10,
           best: { score: best.score, pv: best.pv.slice(0, 10) }, reply: { score: reply.score, pv: reply.pv.slice(0, 10) },
-          ...classify(m.before, uci, best, reply), spent, fast, low, threwWin: wBefore >= 80 && wBefore - loss < 55 });
+          ...await classifyDeep(m.before, uci, best, reply, engine), spent, fast, low, threwWin: wBefore >= 80 && wBefore - loss < 55 });
       }
     } else if (loss < 2 && i >= 10 && !recapture && good.length < 2 && i % 7 === 3) {
       good.push({ id: `${game.id}#${i}`, fen: m.before, uci });   // sound moves, used as "yes, it's safe" questions

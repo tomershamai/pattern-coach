@@ -1,9 +1,9 @@
 // What a player is good at, compared with the real opponents in the same games.
 import { Chess } from '../vendor/chess.js';
-import { winPct, walkLine, threatened, isEndgame, uciOf, NODES } from './core.js';
+import { winPct, walkLine, threatened, isEndgame, uciOf, cleanPgn, NODES } from './core.js';
 
 export const VERSION = 1;           // raise when count() changes, so games are counted again
-export const POOL = 90, WINDOW = 60, SHIFT = 30, MIN = 10;
+export const POOL = 90, WINDOW = 60, SHIFT = 30, MIN = 10, FIRST = 30;        // FIRST: games before the first result is shown, and before a skill is called clearly better or weaker. In a test with 30 players, no clear result was lost after 30 games
 // likely: how far apart two players of the same rating usually are, in percent. train: the mistakes that belong to a skill.
 export const SKILLS = {
   opening: { name: 'Openings', likely: 3, what: 'Your first 10 moves in each game. A good move does not lose much of your chance to win.', train: ['opening'] },
@@ -38,7 +38,7 @@ export async function count(game, moves, at) {
   return t;
 }
 export async function countGame(game, engine, stopped = () => false) {
-  const ch = new Chess(); ch.loadPgn(game.pgn); const moves = ch.history({ verbose: true }), e = [];
+  const ch = new Chess(); ch.loadPgn(cleanPgn(game.pgn)); const moves = ch.history({ verbose: true }), e = [];
   const at = i => { if (stopped()) throw new Error('stopped'); return e[i] ||= engine.eval(i < moves.length ? moves[i].before : moves.at(-1).after, NODES); };
   return count(game, moves, at);
 }
@@ -51,7 +51,7 @@ export function profile(games) {
   return Object.fromEntries(KEYS.map(k => {
     const a = sum('me', k), b = sum('op', k), few = k === 'finish' ? 5 : 15; if (a[1] < few || b[1] < few) return [k, { score: 50, level: null, me: a, op: b }];
     const p = a[0] / a[1], q = b[0] / b[1], v = (x, n) => Math.max(x * (1 - x), .02) / n, err = Math.hypot(120 * Math.sqrt(v(p, a[1]) + v(q, b[1])), .7), d = 100 * (p - q), L = SKILLS[k].likely;   // 1.2 times the plain error: moves in one game are related. .7: the engine itself is not exact
-    const z = d / err, level = Math.sign(z) * (Math.abs(z) >= 1.65 ? 2 : Math.abs(z) >= 1 ? 1 : 0);
+    const z = d / err, level = Math.sign(z) * (Math.abs(z) >= 1.65 && games.length >= FIRST ? 2 : Math.abs(z) >= 1 ? 1 : 0);
     return [k, { score: Math.round(Math.min(95, Math.max(5, 50 + 20 * d * (L * L / (L * L + err * err)) / L))), level: level || 0, z, me: a, op: b, pct: [Math.round(100 * p), Math.round(100 * q)] }];
   }));
 }

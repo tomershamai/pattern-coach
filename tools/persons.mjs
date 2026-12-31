@@ -1,0 +1,16 @@
+// Research script, kept as a record: the paths point to the machine where the games were stored.
+import fs from 'fs';const R='../';const F=await import(R+'js/focus.js');const C=await import(R+'js/core.js');const K=await import(R+'js/skills.js');const D='/home/claude/ext/players/';
+const A=[0,1].flatMap(p=>fs.readFileSync(D+`done${p}.jsonl`,'utf8').trim().split('\n').map(l=>JSON.parse(l)));console.log('games',A.length,'crashes',A.filter(g=>g.crash).length);
+const P={};for(const g of A)if(!g.crash)(P[g.who]||=[]).push(g);for(const k in P)P[k].sort((a,b)=>a.endTime-b.endTime);const ids=Object.keys(P).sort();
+const foc=l=>F.queue(l,{cleared:[]}).slice(0,3).map(r=>r.pattern);const cnt={};let same=0,top3=0;
+for(const id of ids){const l=P[id],a=foc(l.slice(0,25)),b=foc(l.slice(25)),z=foc(l);cnt[z[0]]=(cnt[z[0]]||0)+1;if(a[0]===b[0])same++;if(b.includes(a[0]))top3++;console.log(id,'rating',l.at(-1).rating,'|',z.join(', '),'| half1',a[0],'half2',b[0])}
+console.log('main focus counts',cnt,'same main focus in both halves',same,'/30, first-half focus in second-half top 3',top3);
+// how much of the difference between players is real? split-half correlation (odd/even games) of games-with-pattern
+const cor=(x,y)=>{const m=a=>a.reduce((p,q)=>p+q,0)/a.length,X=m(x),Y=m(y);let a=0,b=0,c=0;x.forEach((v,i)=>{a+=(v-X)*(y[i]-Y);b+=(v-X)**2;c+=(y[i]-Y)**2});return a/Math.sqrt(b*c||1)};
+const band=id=>+id[0],res=(v)=>{const m={};ids.forEach((id,i)=>(m[band(id)]||=[]).push(v[i]));return v.map((x,i)=>x-m[band(ids[i])].reduce((a,b)=>a+b,0)/m[band(ids[i])].length)};
+console.log('pattern: per game | split-half r all | r inside a level');
+for(const p of Object.keys(C.PATTERNS)){const f=(l)=>l.filter(g=>g.analysis.events.some(e=>e.pattern===p)).length/l.length;const o=ids.map(i=>f(P[i].filter((_,k)=>k%2))),e=ids.map(i=>f(P[i].filter((_,k)=>!(k%2))));console.log(' ',p.padEnd(20),(ids.reduce((s,i)=>s+P[i].reduce((q,g)=>q+g.analysis.events.filter(e=>e.pattern===p).length,0),0)/1500).toFixed(2),cor(o,e).toFixed(2),cor(res(o),res(e)).toFixed(2))}
+console.log('skill: difference with opponents, split-half r, typical change between halves (points on the chart)');
+for(const k of Object.keys(K.SKILLS)){const q=l=>K.profile(l)[k];const o=ids.map(i=>q(P[i].filter((_,j)=>j%2))),e=ids.map(i=>q(P[i].filter((_,j)=>!(j%2))));const d=o.map((x,i)=>Math.abs(x.score-e[i].score)).sort((a,b)=>a-b);const raw=x=>x.pct?x.pct[0]-x.pct[1]:0;const flip=o.filter((x,i)=>Math.sign(x.level||0)*Math.sign(e[i].level||0)<0).length;const full=ids.map(i=>q(P[i]));console.log(' ',k.padEnd(9),'r',cor(o.map(raw),e.map(raw)).toFixed(2),'median change',d[15],'max',d.at(-1),'opposite verdicts',flip,'| clear verdicts at 50 games',full.filter(x=>Math.abs(x.level)===2).length,'spread',Math.min(...full.map(x=>x.score)),'-',Math.max(...full.map(x=>x.score)))}
+// stability with N games: compare n games with 25 other games
+for(const n of [10,15,20,30]){let ch=0,c2=0,m=0;for(const i of ids)for(const k of Object.keys(K.SKILLS)){const a=K.profile(P[i].slice(0,n))[k],b=K.profile(P[i].slice(0,n+7))[k];if(a.level===null||b.level===null)continue;m++;if(Math.abs(a.score-b.score)>=5)ch++;if(Math.sign(a.level)!==Math.sign(b.level)&&Math.abs(a.level)===2)c2++}console.log('after',n,'games, 7 more games move a score by 5+:',(100*ch/m).toFixed(0)+'%','clear verdict lost:',c2,'of',m)}

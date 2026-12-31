@@ -2,12 +2,14 @@
 import { Chess } from '../vendor/chess.js';
 import { PATTERNS, play } from './core.js';
 
-const SAFETY = ['hung_piece', 'bad_trade', 'left_undefended', 'walked_into_tactic', 'allowed_mate', 'lost_pawn', 'king_exposed'];
-const ANGLE = { missed_capture: ['hangingPiece'], missed_tactic: ['fork', 'pin', 'skewer', 'discoveredAttack'], missed_mate: ['mateIn1', 'mateIn2'], passed_pawn: ['advancedPawn', 'promotion'], endgame: ['pawnEndgame', 'rookEndgame'] };
+const SAFETY = ['hung_piece', 'bad_trade', 'left_undefended', 'walked_into_tactic', 'allowed_mate', 'lost_pawn', 'king_exposed', 'pawn_weak', 'bad_square'];
+// Here nothing falls, so the question is "is it a good move?", not "is it safe?".
+export const JUDGED = ['pawn_weak', 'bad_square'];
+const ANGLE = { missed_capture: ['hangingPiece'], missed_tactic: ['fork', 'pin', 'skewer', 'discoveredAttack'], missed_mate: ['mateIn1', 'mateIn2'], passed_pawn: ['advancedPawn', 'promotion'], endgame: ['pawnEndgame', 'rookEndgame'], their_plan: ['defensiveMove'], initiative: ['quietMove', 'kingsideAttack'] };
 const DAY = 86400e3, STEPS = [1, 3, 7, 21];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-export async function loadLibrary() { return (await fetch(new URL('../data/puzzles.json', import.meta.url))).json(); }
+export async function loadLibrary() { return (await Promise.all(['puzzles', 'puzzles-2'].map(async f => (await fetch(new URL(`../data/${f}.json`, import.meta.url))).json()))).flat(); }
 
 // Your own costly moments, as questions.
 export function ownItems(games) {
@@ -27,8 +29,9 @@ export function buildSession(pattern, { games, items, library, extra = [], level
   const fresh = pool.filter(q => !seen.has(q.id)).sort((a, b) => near(a) - near(b));
   let rest = size - own.length - again.length; const out = [...own, ...again];
   if (SAFETY.includes(pattern) || pattern === 'ignored_threat') {
+    const pawn = q => new Chess(q.fen).get(q.uci.slice(0, 2)).type === 'p', fits = q => !JUDGED.includes(pattern) || pawn(q) === (pattern === 'pawn_weak');
     // Mix in "nothing wrong here" positions so the answer is never obvious.
-    const calm = shuffle(library.filter(q => q.calm === (pattern === 'ignored_threat' ? 'threat' : 'safe') && !seen.has(q.id))).slice(0, Math.max(3, Math.round(rest * 0.45)));
+    const calm = library.filter(q => q.calm === (pattern === 'ignored_threat' ? 'threat' : 'safe') && !seen.has(q.id) && fits(q)).map(q => [near(q), q]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, Math.max(3, Math.round(rest * 0.45)));
     out.push(...calm.map(q => ({ ...q, pattern }))); rest -= calm.length;
   }
   out.push(...fresh.slice(0, Math.max(0, rest)));
@@ -44,7 +47,7 @@ export function grade(prev, id, right, now = Date.now()) {
 // Extra puzzles straight from Lichess, when online. The app works without them.
 export async function fetchLichess(pattern, level) {
   const angles = ANGLE[pattern]; if (!angles) return [];
-  const angle = angles[Math.floor(Math.random() * angles.length)], diff = level < 1050 ? 'easiest' : level < 1350 ? 'easier' : 'normal';
+  const angle = angles[Math.floor(Math.random() * angles.length)], diff = level < 1050 ? 'easiest' : level < 1350 ? 'easier' : level < 1700 ? 'normal' : level < 2050 ? 'harder' : 'hardest';
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
   try {
     const r = await fetch(`https://lichess.org/api/puzzle/batch/${angle}?nb=15&difficulty=${diff}`, { signal: ctl.signal });

@@ -1,0 +1,48 @@
+# Findings: does the coach work at every level?
+
+Data: CC0 games from database.lichess.org (November 2026, rated blitz and rapid, with clocks). Ratings are Lichess ratings.
+Scripts: `tools/ranks.mjs`, `tools/rank-report.mjs`. No player names are kept.
+
+## 1. First check, version 33 (600 games, 100 per level, almost every game from a different player)
+| | <900 | 900+ | 1200+ | 1500+ | 1800+ | 2100+ |
+|---|---|---|---|---|---|---|
+| Big mistakes per game | 5.1 | 4.0 | 4.2 | 4.0 | 3.5 | 3.2 |
+| Only a general reason | 26% | 31% | 35% | 38% | 42% | 42% |
+| No pattern name | 17% | 22% | 26% | 32% | 33% | 35% |
+| Better move not explained | 22% | 31% | 38% | 43% | 43% | 39% |
+| Library puzzles within 200 points | 1128 | 249 | 59 | 37 | 0 | 0 |
+
+- Practice opponents stop at 1900.
+- Attacking and endgame skills hardly change above 900. "Winning won positions" is noisy.
+- 8 of 600 games were skipped: two comments in a row ("White offers draw") broke the game reader.
+- Good: 94% of games at 2100+ still have a big mistake to learn from; an opening lesson fits 77-86% of games.
+- Not shown by this test: whether the app finds one person's repeated mistakes. That needs many games per player.
+
+## 2. One person, many games (1,500 games, 30 players, 5 per level, 50 games each)
+- The main focus was "Allowing your opponent's tactics" for 24 of 30 players. True, but not personal: people of one level share their biggest mistake.
+- Personal differences are real for some mistakes: a player's odd and even games agree (r about 0.4 to 0.6 inside a level) for allowed tactics, opening rules, bad trades, missed tactics and unsafe squares. For lost pawns there is no personal difference at all.
+- Ranking by "unusual for your level" instead of by cost gives more variety but less stable advice, so the cost ranking stays.
+- New: "Your own habit". A mistake clearly above the level's normal rate. Found for 14 of 30 players, 8 different kinds. In games not used to find it, it came 1.4 times as often as normal (above normal in 8 of 11 cases; a small sample).
+- Profile skills agree between halves (r 0.41 to 0.71). Endgames are the least certain. After 30 games, 7 more games move a score by 5 or more in 18% of cases, and no clear verdict was lost. So: first result after 30 games, no "better/weaker" before that, and the result on screen stays frozen until a new one is ready.
+
+## 3. Quiet mistakes
+- Test: ask the engine what happens if you pass. Three causes: your move did harm, you did not stop their plan, or you missed something good.
+- 78% of the unnamed mistakes got a name. On 174 good quiet moves the test gave a name 7 times.
+- Names follow the ideas in chess books: prophylaxis, initiative, passive pieces, pawn breaks, weak squares, trade timing.
+
+## 4. New version, same kind of measurement (the 1,500 games above)
+| | <900 | 900+ | 1200+ | 1500+ | 1800+ | 2100+ |
+|---|---|---|---|---|---|---|
+| No pattern name | 2% | 4% | 6% | 6% | 6% | 8% |
+| Only a general reason | 12% | 12% | 14% | 15% | 16% | 17% |
+| Better move not explained | 4% | 7% | 9% | 10% | 11% | 12% |
+| Library questions within 200 points | 1419 | 1346 | 1188 | 931 | 974 | 872 |
+
+## 5. Marks for moves
+- Cutoffs published by Chess.com: 2, 5, 10 and 20 points of the chance to win. "Brilliant" is a good sacrifice, "great" is the only good move, "miss" is a mistake of the opponent that was not used.
+- Different from Chess.com: the engine, its thinking time, and their chance to win also depends on the rating. So counts and accuracy will not be identical.
+- 35 clear sacrifices in 600 games (both players): about one in 17 games.
+- The engine's memory is emptied before each review, so the same game always gets the same marks (608 of 608 moves).
+
+## 6. Opponents
+Big mistakes per 100 moves when playing itself: Swipe 7.6, Madame Quill 3.1, Gravel 2.0, Tangle 0.6. Tangle scored 8.5 of 12 against Gravel, Gravel 10.5 of 12 against Madame Quill. No real rating has been measured.

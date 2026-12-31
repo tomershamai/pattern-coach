@@ -43,6 +43,13 @@ const ART = {
     <path d="M20 34l10-19 21-6 21 9 9 21-3 24-13 13-31 1-15-14z" fill="#8a96a1"/><path d="M20 34l10-19 21-6-6 18-12 12z" fill="#a9b4bd"/><path d="M72 18l9 21-3 24-13 13-4-24 6-18z" fill="#68747f"/><path d="M19 63l15 14 31-1-7-13-22-2z" fill="#74808b"/>
     <path d="M20 34l10-19 21-6 14 6c-3 5-8 3-10 6-4 6-9 1-12 6-3 6-7 2-9 7-3 6-8 6-14 0z" fill="#6aa252"/><path d="M41 12c0-6 3-9 7-10 2 5 1 9-3 12z" fill="#8cc46d"/><path d="M47 13c2-5 6-7 10-6-1 5-4 8-9 8z" fill="#5a9145"/>
     <path d="M27 42l17 5-1 7H30zM73 42l-17 5 1 7h13z" fill="#26303a"/><path d="M31 46.500l11 3-1 3.500h-8zM69 46.500l-11 3 1 3.500h8z" fill="#7ff0d2"/><path d="M34 65l6-2 6 3 6-3 6 3 5-2" fill="none" stroke="#26303a" stroke-width="3.400" stroke-linejoin="round" stroke-linecap="round"/><path d="M62 24l4 7-3 5M29 58l-4-4" fill="none" stroke="#4d5963" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>`],
+  // Tangle: an octopus who plays eight games at once and is bored in seven of them
+  tangle: ['#27506b', `<g fill="none" stroke-linecap="round"><path d="M30 72C14 72 6 82 10 92M36 78c-10 4-15 12-12 20M66 72c16 0 24 10 20 20M60 78c10 4 15 12 12 20" stroke="#c9563f" stroke-width="10"/><path d="M44 78c-3 8-4 14-2 20M53 78c3 8 4 14 2 20" stroke="#e2705a" stroke-width="10"/><path d="M27 66C12 62 8 50 14 44" stroke="#e2705a" stroke-width="8"/><path d="M69 66c15-4 19-16 13-22" stroke="#e2705a" stroke-width="8"/></g>
+    <path d="M21 44C21 22 33 9 48 9s27 13 27 35c0 13-4 20-8 27-4 8-11 11-19 11s-15-3-19-11c-4-7-8-14-8-27z" fill="#f08a70"/><path d="M54 10c13 4 21 16 21 34 0 13-4 20-8 27-4 8-11 11-19 11 14-10 20-22 18-40-1-14-6-25-12-32z" fill="#e2705a"/>
+    <g fill="#f8b49f"><circle cx="37" cy="21" r="4"/><circle cx="46" cy="15" r="2.400"/><circle cx="31" cy="30" r="2.400"/></g>
+    <circle cx="37" cy="47" r="9" fill="#fff"/><circle cx="60" cy="47" r="9" fill="#fff"/>${eye(38, 49, 4.4)}${eye(61, 49, 4.4)}<path d="M27.500 45a9.500 9.500 0 0 1 19 0zM50.500 45a9.500 9.500 0 0 1 19 0z" fill="#cf5f49"/>
+    <path d="M42 66q7 3 13-2" fill="none" stroke="#7d2f22" stroke-width="2.600" stroke-linecap="round"/><g fill="#f8c9b8"><circle cx="13" cy="50" r="1.600"/><circle cx="16" cy="57" r="1.600"/><circle cx="84" cy="50" r="1.600"/><circle cx="80" cy="57" r="1.600"/></g>
+    <g transform="translate(4 22)"><path d="M3 21h15l-2-5H5zM7 15l1-6h5l1 6z" fill="#f4e9cf"/><circle cx="10.500" cy="6" r="4.200" fill="#f4e9cf"/></g><g transform="translate(74 22)"><path d="M2 21h15l-2-5H4zM5 15V6h2.500v2h2V6h2v2h2V6H16v9z" fill="#2a2f36"/></g>`],
 };
 let n = 0;
 export function portrait(id, size = 64) {
