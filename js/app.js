@@ -46,9 +46,9 @@ async function sync(quiet) {
   if (S.job) return; S.error = ''; S.job = { kind: 'import', n: 0 }; refresh();
   try {
     const late = [], known = new Set(S.games.map(g => g.id)), newest = Math.max(0, ...S.games.map(g => g.endTime));
-    const got = await fetchGames(S.user, { want: S.set.target, classes: S.set.classes, newest, known, onKnown: x => { const g = x.theirs && S.games.find(g => g.id === x.id); if (g && !g.theirs) { g.theirs = x.theirs; late.push(g); } }, onProgress: n => { S.job.n = n; refresh(); } });
+    const got = await fetchGames(S.user, { want: S.set.target, classes: S.set.classes, newest, known, onKnown: x => { const g = x.theirs && S.games.find(g => g.id === x.id); if (g && g.theirs?.join() !== x.theirs.join()) { g.theirs = x.theirs; late.push(g); } }, onProgress: n => { S.job.n = n; refresh(); } });
     await S.store.putMany('games', [...got, ...late]); S.games.push(...got); await S.store.set('synced', Date.now());
-    if (!got.length && !quiet) toast(S.games.length ? 'No new games since last time.' : 'No games of these types found.');
+    if (!got.length && !quiet) toast(late.length ? `No new games. Added the Chess.com accuracy for ${plural(late.length, 'game')}.` : S.games.length ? 'No new games since last time.' : 'No games of these types found.');
   } catch (e) { S.error = e.message; }
   S.job = null; refresh(); await analysePending();
 }

@@ -75,3 +75,11 @@ Two public projects on GitHub saved real reviews as test data: the mark of every
 - Accuracy: decay 0.09 and power 0.37 from the public study. On its 796 players: 4.3 points off, our old way 7.5.
 - Played like: the result counts less for stronger players. On 26 ratings with the real accuracy, games left out: 135 off (old: 188). Three opponents got only 100 there with an accuracy of 65 to 80; no simple rule explains that.
 - Still different: Best and Excellent are mixed up most (270 of 790 differences), because two engines often like different moves. Players between 950 and 2300 are not covered for single marks.
+
+## 9. Played like, with 14 more known results (version 37)
+A third public project on GitHub keeps nine real review summaries as test data (14 with a Game Rating). Only used for measuring. Now 34 known results.
+- Correction to section 8: on these 14, version 36 was 200 points off, and 154 on all 34.
+- With the exact accuracy, rating and accuracy alone are best: 237 + 0.74 x rating + 32.4 x (accuracy - 70). Games left out: 100 points off on the 14 new ones (old formula: 168), 108 on 31 (old: 144). The result and the opponent's accuracy did not help.
+- Three results do not fit: opponents rated 363 to 380 who lost got only 100 with accuracies of 65 to 80. With them, the new formula is 147 off and the old one 141.
+- With our own accuracy no formula was clearly better, so those games keep the old one. One accuracy point is worth about 32 rating points, and our accuracy is 4 to 5 points off.
+- Chess.com publishes the accuracy of games that were reviewed there. The app now shows that number and uses it.

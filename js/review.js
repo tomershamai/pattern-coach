@@ -3,7 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { cleanPgn } from './core.js';
 import { h, show, showFit, board, talk, acts, demo, fromEvent, plural, cheer, moving } from './ui.js';
 import { fromLichess } from './practice.js';
-import { MARKS, KINDS, VERSION, kindOf, tally, praise, playedLike } from './marks.js';
+import { MARKS, KINDS, VERSION, kindOf, tally, praise, playedLike, known } from './marks.js';
 import { replay } from './replay.js';
 
 const ORDER = ['brilliant', 'tricky', 'great'];
@@ -54,15 +54,16 @@ export function reviewGame(g, o) {
   }
   const body = h('div', { class: 'rv' }), page = h('div', { class: 'narrow review' }, top(), body);
   const paint = () => {
-    const m = g.marks, t = tally(m, g.color), L = moments(), [a, b] = words(t, g.result, L.filter(x => x.e).length), n = L.length, sc = /lichess/.test(g.url || '') ? fromLichess : r => r, like = [playedLike(m.acc[0], g.rating, g.result, sc), playedLike(m.acc[1], g.oppRating, { win: 'loss', loss: 'win' }[g.result] || g.result, sc)];
+    const m = g.marks, t = tally(m, g.color), L = moments(), [a, b] = words(t, g.result, L.filter(x => x.e).length), n = L.length, sc = /lichess/.test(g.url || '') ? fromLichess : r => r, own = known(g), acc = own || m.acc, like = [playedLike(acc[0], g.rating, g.result, sc, !!own), playedLike(acc[1], g.oppRating, { win: 'loss', loss: 'win' }[g.result] || g.result, sc, !!own)];
     body.replaceChildren(talk(a, b, { tone: t.brilliant[0] || !L.some(x => x.e) ? 'good' : '' }),
       n ? h('button', { class: 'main wide', onclick: () => walk(L, null) }, `Go through ${n === 1 ? 'the key moment' : `the ${n} key moments`}`) : '', h('button', { class: 'wide', onclick: () => whole(0) }, 'See the whole game'),
       h('h2', {}, 'Your chance to win'), graph(m.line, L.map(x => [x.ply + 1, x.t ? x.t.k : kind(x.e)]), whole),
       h('table', { class: 'marks' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { scope: 'col' }, 'You'), h('th', {}, ''), h('th', { scope: 'col' }, 'Opponent'))),
-        h('tbody', {}, m.acc[0] !== null && h('tr', { class: 'acc' }, h('th', { scope: 'row' }, 'Accuracy'), h('td', {}, h('b', { class: 'num' }, m.acc[0].toFixed(1))), h('td', {}, ''), h('td', {}, h('b', { class: 'num' }, m.acc[1]?.toFixed(1) ?? '–'))),
+        h('tbody', {}, acc[0] !== null && h('tr', { class: 'acc' }, h('th', { scope: 'row' }, 'Accuracy'), h('td', {}, h('b', { class: 'num' }, acc[0].toFixed(1))), h('td', {}, ''), h('td', {}, h('b', { class: 'num' }, acc[1]?.toFixed(1) ?? '–'))),
           like[0] && h('tr', { class: 'acc' }, h('th', { scope: 'row' }, 'Played like'), h('td', {}, h('b', { class: 'num' }, like[0])), h('td', {}, ''), h('td', {}, h('b', { class: 'num' }, like[1] ?? '–'))),
           KINDS.map(k => h('tr', { class: t[k][0] + t[k][1] ? '' : 'none', title: MARKS[k].what }, h('th', { scope: 'row' }, MARKS[k].name), h('td', { class: 'num' }, t[k][0]), h('td', {}, sign(k)), h('td', { class: 'num' }, t[k][1]))))),
-      h('details', {}, h('summary', {}, 'What do the marks mean?'), h('dl', { class: 'what' }, KINDS.flatMap(k => [h('dt', {}, sign(k), MARKS[k].name), h('dd', {}, MARKS[k].what)])), like[0] && h('p', { class: 'small quiet' }, '"Played like" is a rough guess of the rating you showed in this one game. It uses your accuracy, your rating and the result.'), h('p', { class: 'small quiet' }, 'Other apps use their own engine and formula, so their marks and numbers can be a little different.')));
+      own && h('p', { class: 'small quiet' }, 'This game was also reviewed on Chess.com. The accuracy here is the number from Chess.com.'),
+      h('details', {}, h('summary', {}, 'What do the marks mean?'), h('dl', { class: 'what' }, KINDS.flatMap(k => [h('dt', {}, sign(k), MARKS[k].name), h('dd', {}, MARKS[k].what)])), like[0] && h('p', { class: 'small quiet' }, `"Played like" is a rough guess of the rating a player showed in this one game. ${own ? 'It uses the accuracy and the rating.' : 'It uses the accuracy, the rating and the result.'}`), h('p', { class: 'small quiet' }, 'Other apps use their own engine and formula, so their marks and numbers can be a little different.')));
   };
   show(page);
   if (g.marks?.v === VERSION) return paint();

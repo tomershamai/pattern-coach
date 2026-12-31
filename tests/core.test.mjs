@@ -283,10 +283,15 @@ test('second puzzle file: legal, explained, and there is enough for every level'
   for (const r of [1000, 1400, 1800, 2200, 2500]) assert.ok(L.filter(q => !q.calm && Math.abs(q.rating - r) < 200).length > 300, String(r));
 });
 
-import { playedLike, threat, markMoves, chance } from '../js/marks.js';
+import { playedLike, threat, markMoves, chance, known } from '../js/marks.js';
 import { fromLichess as toChesscom } from '../js/practice.js';
 test('played like: better accuracy and a win give more, and it never goes below 100', () => {
   assert.ok(playedLike(90, 400, 'win') > playedLike(70, 400, 'win')); assert.ok(playedLike(70, 400, 'win') > playedLike(70, 400, 'loss')); assert.equal(playedLike(20, 400, 'loss'), 100); assert.equal(playedLike(80, null, 'win'), null); assert.equal(playedLike(null, 400, 'win'), null);
+});
+test('Chess.com accuracy: used only when both numbers are there, and then rating and accuracy decide', () => {
+  assert.deepEqual(known({ theirs: [71.3, 76.5] }), [71.3, 76.5]); for (const g of [{}, { theirs: [71.3, undefined] }, { theirs: [0, 50] }, { theirs: null }]) assert.equal(known(g), null);
+  const x = r => r; assert.equal(playedLike(91.6, 707, 'win', x, true), 1450); assert.equal(playedLike(75.7, 2391, 'loss', x, true), 2200); assert.equal(playedLike(40, 400, 'loss', x, true), 100); assert.equal(playedLike(80, null, 'win', x, true), null);
+  assert.equal(playedLike(75, 600, 'win', x, true), playedLike(75, 600, 'loss', x, true));
 });
 test('chance: always rises with the score, is even at 0, and the two rating scales fit together', () => {
   let last = -1; for (let cp = -3000; cp <= 3000; cp += 25) { const v = chance({ cp }); assert.ok(v >= last, String(cp)); assert.ok(Math.abs(v + chance({ cp: -cp }) - 100) < 1e-9); last = v; }

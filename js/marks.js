@@ -122,11 +122,15 @@ export function accuracy(l) {
   if (!l.length) return null; const v = l.map(x => Math.max(.01, Math.min(100, 103.1668 * Math.exp(-.09 * x) - 3.1669)) ** .37);
   return Math.round((v.reduce((a, b) => a + b, 0) / v.length) ** (1 / .37) * 10) / 10;
 }
+// The accuracy Chess.com itself gave this game, [you, opponent]. Only there if somebody reviewed the game on Chess.com.
+export const known = g => { const a = g.theirs; return Array.isArray(a) && a.length === 2 && a.every(x => typeof x === 'number' && x > 0 && x <= 100) ? a : null; };
 // How strong this one game looked: the rating, moved up or down by the accuracy and the result. The result counts less for stronger players.
 // Checked on 26 known results from 270 to 2404: 135 points off on games it had not seen. TYPICAL: the normal accuracy at each level (Kaufman 2023, 10-minute games).
 const TYPICAL = [[400, 68.8], [1000, 75.7], [1600, 80.6], [2000, 83.9], [2400, 89.2]];
-export function playedLike(acc, rating, result, scale = r => r) {
-  if (!rating || acc === null || acc === undefined) return null; const r = scale(rating), i = Math.min(TYPICAL.length - 2, Math.max(0, TYPICAL.findLastIndex(x => x[0] <= r))), [a, b] = [TYPICAL[i], TYPICAL[i + 1]];
+// exact: the accuracy comes from Chess.com itself. Then rating and accuracy alone fit best: on 34 known results 108 points off on games it had not seen (without three odd ones).
+export function playedLike(acc, rating, result, scale = r => r, exact = false) {
+  if (!rating || acc === null || acc === undefined) return null; if (exact) return Math.max(100, Math.min(3500, Math.round((237 + .74 * rating + 32.4 * (acc - 70)) / 50) * 50));
+  const r = scale(rating), i = Math.min(TYPICAL.length - 2, Math.max(0, TYPICAL.findLastIndex(x => x[0] <= r))), [a, b] = [TYPICAL[i], TYPICAL[i + 1]];
   const usual = a[1] + (b[1] - a[1]) * (Math.min(2800, r) - a[0]) / (b[0] - a[0]), t = Math.max(0, Math.min(1, (r - 450) / 400));
   return Math.max(100, Math.round((rating + 100 + 150 * t + 25 * (acc - usual) + (1 - t) * (result === 'win' ? 100 : result === 'loss' ? -400 : 0)) / 50) * 50);
 }
