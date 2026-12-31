@@ -1,10 +1,12 @@
-// The game review: a summary with a mark for every move, then a walk through the moments that decided the game.
+// Looking back at a game: a summary with a mark for every move, then a walk through the key moments.
 import { Chess } from '../vendor/chess.js';
 import { cleanPgn } from './core.js';
 import { h, show, showFit, board, talk, acts, demo, fromEvent, plural, cheer, moving } from './ui.js';
-import { MARKS, KINDS, VERSION, kindOf, tally, praise } from './marks.js';
+import { toLichess } from './practice.js';
+import { MARKS, KINDS, VERSION, kindOf, tally, praise, playedLike } from './marks.js';
 import { replay } from './replay.js';
 
+const ORDER = ['brilliant', 'tricky', 'great'];
 export const sign = (k, cls = '') => h('i', { class: `mk mk-${k} ${cls}`, 'aria-hidden': 'true' }, MARKS[k].sign);
 
 
@@ -27,7 +29,7 @@ export function reviewGame(g, o) {
   const top = () => h('div', { class: 'top' }, h('button', { class: 'link', onclick: o.back }, o.label), h('span', { class: 'mid' }, g.opponent, g.oppRating ? h('small', { class: 'quiet' }, ` ${g.oppRating}`) : null), g.result ? h('span', { class: 'res ' + g.result }, { win: 'You won', loss: 'You lost', draw: 'Draw' }[g.result]) : null);
   const again = () => reviewGame(g, o), whole = (ply = 0) => replay(g, { ply, marks: g.marks, label: 'Review', back: again, explain: i => walk([{ e: g.analysis.events[i] }], again) });
   const moments = () => {
-    const good = (g.marks?.top || []).slice().sort((a, b) => (b.k === 'brilliant') - (a.k === 'brilliant') || b.gap - a.gap).slice(0, 5);
+    const good = (g.marks?.top || []).slice().sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k) || b.gap - a.gap).slice(0, 5);
     return [...g.analysis.events.filter(e => !e.back).map(e => ({ ply: e.ply, e })), ...good.map(t => ({ ply: t.ply, t }))].sort((a, b) => a.ply - b.ply);
   };
   // One moment after the other: a mistake is a puzzle, a very good move gets its applause.
@@ -50,14 +52,15 @@ export function reviewGame(g, o) {
   }
   const body = h('div', { class: 'rv' }), page = h('div', { class: 'narrow review' }, top(), body);
   const paint = () => {
-    const m = g.marks, t = tally(m, g.color), L = moments(), [a, b] = words(t, g.result), n = L.length;
+    const m = g.marks, t = tally(m, g.color), L = moments(), [a, b] = words(t, g.result), n = L.length, sc = /lichess/.test(g.url || '') ? r => r : toLichess, like = [playedLike(m.acc[0], g.rating, g.result, sc), playedLike(m.acc[1], g.oppRating, { win: 'loss', loss: 'win' }[g.result] || g.result, sc)];
     body.replaceChildren(talk(a, b, { tone: t.brilliant[0] || !L.some(x => x.e) ? 'good' : '' }),
       n ? h('button', { class: 'main wide', onclick: () => walk(L, null) }, `Go through ${n === 1 ? 'the key moment' : `the ${n} key moments`}`) : '', h('button', { class: 'wide', onclick: () => whole(0) }, 'See the whole game'),
       h('h2', {}, 'Your chance to win'), graph(m.line, L.map(x => [x.ply + 1, x.t ? x.t.k : kind(x.e)]), whole),
       h('table', { class: 'marks' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { scope: 'col' }, 'You'), h('th', {}, ''), h('th', { scope: 'col' }, 'Opponent'))),
         h('tbody', {}, m.acc[0] !== null && h('tr', { class: 'acc' }, h('th', { scope: 'row' }, 'Accuracy'), h('td', {}, h('b', { class: 'num' }, m.acc[0].toFixed(1))), h('td', {}, ''), h('td', {}, h('b', { class: 'num' }, m.acc[1]?.toFixed(1) ?? '–'))),
+          like[0] && h('tr', { class: 'acc' }, h('th', { scope: 'row' }, 'Played like'), h('td', {}, h('b', { class: 'num' }, like[0])), h('td', {}, ''), h('td', {}, h('b', { class: 'num' }, like[1] ?? '–'))),
           KINDS.map(k => h('tr', { class: t[k][0] + t[k][1] ? '' : 'none', title: MARKS[k].what }, h('th', { scope: 'row' }, MARKS[k].name), h('td', { class: 'num' }, t[k][0]), h('td', {}, sign(k)), h('td', { class: 'num' }, t[k][1]))))),
-      h('details', {}, h('summary', {}, 'What do the marks mean?'), h('dl', { class: 'what' }, KINDS.flatMap(k => [h('dt', {}, sign(k), MARKS[k].name), h('dd', {}, MARKS[k].what)])), h('p', { class: 'small quiet' }, 'Other apps use their own engine and formula, so their numbers can be a little different.')));
+      h('details', {}, h('summary', {}, 'What do the marks mean?'), h('dl', { class: 'what' }, KINDS.flatMap(k => [h('dt', {}, sign(k), MARKS[k].name), h('dd', {}, MARKS[k].what)])), like[0] && h('p', { class: 'small quiet' }, '"Played like" is a rough guess of the rating you showed in this one game. It uses your accuracy, your rating and the result.'), h('p', { class: 'small quiet' }, 'Other apps use their own engine and formula, so their marks and numbers can be a little different.')));
   };
   show(page);
   if (g.marks?.v === VERSION) return paint();

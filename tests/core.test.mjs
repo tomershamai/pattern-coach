@@ -269,8 +269,8 @@ test('marks: cutoffs, sacrifices and counting', () => {
   const c = new Chess('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'); assert.equal(offered(c.move('Qxf7#')), null);
   const d = new Chess('6k1/5ppp/8/8/8/3B4/5PPP/6K1 w - - 0 1'), m = d.move('Bxh7+'); assert.equal(offered(m).sq, 'h7');
   assert.equal(offered(new Chess().move('Nf3')), null);
-  const t = countMarks({ k: '2' + KINDS.indexOf('blunder') + '2' }, 'w'); assert.deepEqual([t.best, t.blunder], [[2, 0], [0, 1]]);
-  assert.ok(accuracy([[0, 0], [2, 0]], [50, 50, 50, 50]) > 99); assert.ok(accuracy([[0, 40], [2, 0]], [50, 10, 10, 10]) < 70); for (const k of KINDS) assert.ok(MARKS[k].sign && MARKS[k].what);
+  const at = k => KINDS.indexOf(k).toString(36), t = countMarks({ k: at('best') + at('blunder') + at('best') }, 'w'); assert.deepEqual([t.best, t.blunder], [[2, 0], [0, 1]]);
+  assert.ok(accuracy([[0, 0], [2, 0]], [50, 50, 50, 50]) > 99); assert.ok(accuracy([[0, 40], [2, 0]], [50, 10, 10, 10]) < 75); for (const k of KINDS) assert.ok(MARKS[k].sign && MARKS[k].what);
 });
 test('habit: only a clear difference from the level is called a habit', () => {
   const g = (n, p) => Array.from({ length: 40 }, (_, i) => ({ endTime: i, analysis: { events: i < n ? [{ pattern: p, loss: 20 }] : [] } }));
@@ -281,4 +281,21 @@ test('second puzzle file: legal, explained, and there is enough for every level'
   const L = JSON.parse(fs.readFileSync(new URL('../data/puzzles-2.json', import.meta.url))), ids = new Set();
   for (const q of L) { assert.ok(!ids.has(q.id), q.id); ids.add(q.id); assert.equal(q.last?.length, 2, q.id); const c = new Chess(q.fen); for (const u of q.line || (q.uci ? [q.uci] : [])) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); if (q.uci && !q.calm) assert.ok(!/undefined|NaN/.test(explain(q)), q.id); }
   for (const r of [1000, 1400, 1800, 2200, 2500]) assert.ok(L.filter(q => !q.calm && Math.abs(q.rating - r) < 200).length > 300, String(r));
+});
+
+import { playedLike, threat, markMoves } from '../js/marks.js';
+test('played like: better accuracy and a win give more, and it never goes below 100', () => {
+  assert.ok(playedLike(90, 400, 'win') > playedLike(70, 400, 'win')); assert.ok(playedLike(70, 400, 'win') > playedLike(70, 400, 'loss')); assert.equal(playedLike(20, 400, 'loss'), 100); assert.equal(playedLike(80, null, 'win'), null); assert.equal(playedLike(null, 400, 'win'), null);
+});
+test('marks: letting a checkmate go is a miss, and a big step down in a lost game is a mistake', async () => {
+  const c = new Chess('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1'); c.move('h3'); c.move('h6'); const mv = c.history({ verbose: true }), eng = { moves: async () => [], eval: async () => ({ score: { cp: 0 }, pv: [] }) };
+  const run = async at => (await markMoves({ color: 'w' }, mv, async i => at[i], eng, {}, {})).k.split('').map(x => KINDS[parseInt(x, 36)]);
+  assert.equal((await run([{ score: { mate: 1 }, pv: ['d1d8'] }, { score: { cp: -500 }, pv: ['h7h6'] }, { score: { cp: 1500 }, pv: ['d1d7'] }]))[0], 'miss');
+  assert.equal((await run([{ score: { cp: 1000 }, pv: ['h2h3'] }, { score: { cp: -1000 }, pv: ['g7g6'] }, { score: { cp: 2400 }, pv: ['d1d7'] }]))[1], 'mistake');
+});
+test('marks: a piece left under attack for something stronger counts as a sacrifice', () => {
+  const m = new Chess('r1b1k1nN/pppp2pp/2n5/2b1pp2/2B5/6P1/PPPP1P1q/RNB1KQ2 b Qq - 0 9').move('Nb4'); assert.equal(offered(m), null); assert.equal(offered(m, true).sq, 'g8'); assert.equal(offered(new Chess().move('a3'), true), null);
+});
+test('tricky: two targets at once is a threat, a quiet move is not', () => {
+  assert.equal(threat(new Chess('r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1').move('Nc7+')), 'fork'); assert.equal(threat(new Chess().move('a3')), null);
 });

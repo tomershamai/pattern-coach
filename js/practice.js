@@ -10,7 +10,7 @@ export const key = fen => fen.split(' ').slice(0, 4).join(' ');
 // ---------- who sits across the board ----------
 // Chess.com to Lichess (the networks were trained there): 800 is about 1150, 1200 about 1455, 2300 about 2300 (ChessGoals comparison).
 export const toLichess = r => Math.round(r < 800 ? 1150 - (800 - r) * .75 : r < 1200 ? 1150 + (r - 800) * .7625 : 1455 + (r - 1200) * .77);
-const NETS = [1100, 1300, 1500, 1700, 1900];
+export const NETS = [1100, 1300, 1500, 1700, 1900];
 // Below the weakest network, people's choices are more scattered. 1.25 fitted best on 958 moves by real opponents rated 340 to 430.
 // Chosen characters: network and how scattered its choices are. Strength was checked by letting each play itself (costly moves per 100).
 // Third: how often a character looks again for a blunder before moving. Fourth: how unlikely a move may be.

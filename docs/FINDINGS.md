@@ -46,3 +46,12 @@ Scripts: `tools/ranks.mjs`, `tools/rank-report.mjs`. No player names are kept.
 
 ## 6. Opponents
 Big mistakes per 100 moves when playing itself: Swipe 7.6, Madame Quill 3.1, Gravel 2.0, Tangle 0.6. Tangle scored 8.5 of 12 against Gravel, Gravel 10.5 of 12 against Madame Quill. No real rating has been measured.
+
+## 7. Marks compared with six Chess.com reviews (12 players, 448 moves)
+- The dots on their graph show which move got which mark, so single moves could be compared, not only totals.
+- Counts agree for about 81% of the moves. Average accuracy difference: 4.9 points (9.9 before). On games left out of the fit: about 7.
+- Kept only changes that helped in most games and hurt in none: a big step down in a decided game is a Mistake; Great also for strong captures and with a longer look (24 found, 28 in theirs); a piece left under attack for something stronger can be Brilliant below 1000. A larger fit with many settings was rejected: it did worse on the game it had not seen.
+- Tricky: 4 in 186 games. Another site counted 1 in 240 for Chess.com.
+- "Played like": rating, accuracy and result (200 points for a win: average difference 70 on ten known ratings, all from players around 400). In 186 games from every level, accuracy and rating were only weakly linked (r = 0.26), so it is shown as a rough guess.
+- Each engine question for a mark starts with an empty memory: same game, same marks, also while other work is running (4 of 4 games).
+- Chess.com's API guidance: do not copy their mark icons, feature names, board colours or design, and say that the app is not affiliated. So the judging is close to theirs, the look and the names of the screens are our own.

@@ -1,5 +1,5 @@
 import { Chess } from '../vendor/chess.js';
-import { PATTERNS, NAME, explain, play, sanLine, resort, RULES_VERSION, uciOf, winPct, threatened, seeSquare, flipTurn } from './core.js';
+import { cleanPgn, PATTERNS, NAME, explain, play, sanLine, resort, RULES_VERSION, uciOf, threatened, flipTurn } from './core.js';
 import { lesson, lessonLine, lessonThreat } from './ideas.js';
 import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts, mini, stopwatch, lastMove, marks, undone, drop, MISSED, glyph, moving, setMotion, flash, cheer } from './ui.js';
 import { recall, remember, report } from './remember.js';
@@ -17,7 +17,8 @@ import { fetchGames, parsePgnFile } from './importer.js';
 import { Store } from './store.js';
 import { countGame, POOL, VERSION as SKILLS_VERSION } from './skills.js';
 import { deepen } from './quiet.js';
-import { toLichess } from './practice.js';
+import { toLichess, NETS } from './practice.js';
+import { guess, loadNet } from './human.js';
 import { norm } from './levels.js';
 import { profileHome } from './profile.js';
 import { reviewGame } from './review.js';
@@ -44,9 +45,9 @@ function pending() {
 async function sync(quiet) {
   if (S.job) return; S.error = ''; S.job = { kind: 'import', n: 0 }; refresh();
   try {
-    const known = new Set(S.games.map(g => g.id)), newest = Math.max(0, ...S.games.map(g => g.endTime));
-    const got = await fetchGames(S.user, { want: S.set.target, classes: S.set.classes, newest, known, onProgress: n => { S.job.n = n; refresh(); } });
-    await S.store.putMany('games', got); S.games.push(...got); await S.store.set('synced', Date.now());
+    const late = [], known = new Set(S.games.map(g => g.id)), newest = Math.max(0, ...S.games.map(g => g.endTime));
+    const got = await fetchGames(S.user, { want: S.set.target, classes: S.set.classes, newest, known, onKnown: x => { const g = x.theirs && S.games.find(g => g.id === x.id); if (g && !g.theirs) { g.theirs = x.theirs; late.push(g); } }, onProgress: n => { S.job.n = n; refresh(); } });
+    await S.store.putMany('games', [...got, ...late]); S.games.push(...got); await S.store.set('synced', Date.now());
     if (!got.length && !quiet) toast(S.games.length ? 'No new games since last time.' : 'No games of these types found.');
   } catch (e) { S.error = e.message; }
   S.job = null; refresh(); await analysePending();
@@ -108,7 +109,7 @@ async function markNew(store) {
     const nm = await openingNames();
     for (const g of scoped().filter(g => g.analysis && g.pgn).sort((a, b) => b.endTime - a.endTime).slice(0, 10)) {
       if (g.marks?.v === MARKS_VERSION) continue; if (off()) break;
-      const m = await markGame(g, engine(), nm, { stopped: off }); if (!m) break; g.marks = m; await store.put('games', g); ctx.onMarks?.();
+      const m = await markGame(g, engine(), nm, { people: await peopleFor(g), stopped: off }); if (!m) break; g.marks = m; await store.put('games', g); ctx.onMarks?.();
     }
   } catch { /* next time */ } finally { if (marking === store) marking = null; }
 }
@@ -253,13 +254,18 @@ function patternView(p) {
 
 // ---------- games ----------
 function gamesView() { show(profileHome(ctx)); compareGames(); }
+// The moves people of about this level play, for the mark "Tricky". Without the file the review still works.
+async function peopleFor(g) {
+  const r = g.rating || 1200, l = /lichess/.test(g.url || '') ? r : toLichess(r), n = NETS.reduce((a, b) => (Math.abs(b - l) < Math.abs(a - l) ? b : a)), net = await loadNet(n).catch(() => null); if (!net) return null;
+  const c = new Chess(); c.loadPgn(cleanPgn(g.pgn)); const u = c.history({ verbose: true }).map(uciOf), seen = {}; return i => seen[i] ||= guess(net, u.slice(0, i));
+}
 let names; const openingNames = async () => names ||= (await loadBook()).names;
 // Every game can be reviewed: a mark for each move, and each mistake as a puzzle.
 function gameView(g, i) {
   ctx.redraw = null; const back = g.back || gamesView, label = g.back ? 'Back' : 'Profile';
   const marksFor = async (progress, stopped) => {
     if (!g.analysis.stats && g.pgn) { const a = await analyseGame({ id: null, timeControl: '', ...g }, engine(), { cancelled: stopped, onProgress: x => progress(x / 2) }); if (!a) return null; g.analysis = { ...a, events: a.events.map(e => ({ ...e, id: null })) }; }      // a bot game: the coach may not have looked at every move
-    const m = await markGame(g, engine(), await openingNames(), { onProgress: x => progress(g.back ? .5 + x / 2 : x), stopped }); if (m && S.games.includes(g)) { g.marks = m; await S.store.put('games', g); } return m;
+    const m = await markGame(g, engine(), await openingNames(), { people: await peopleFor(g), onProgress: x => progress(g.back ? .5 + x / 2 : x), stopped }); if (m && S.games.includes(g)) { g.marks = m; await S.store.put('games', g); } return m;
   };
   const o = { back, label, marks: marksFor, ask: puzzle };
   if (g.pgn) return i === undefined ? reviewGame(g, o) : puzzle(g.analysis.events[i], 0, 1, [], () => reviewGame(g, o), null, g, () => reviewGame(g, o));
@@ -431,6 +437,7 @@ function settings() {
     h('section', { class: 'set' }, h('h2', {}, 'Clock in training'), (() => { const box = h('div', { class: 'seg', role: 'radiogroup' }), draw = () => box.replaceChildren(...[[true, 'On'], [false, 'Off']].map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String((S.set.clock !== false) === v), onclick: () => { keep('clock', v, v ? 'The clock is on.' : 'The clock is off.'); draw(); } }, t))); draw(); return box; })(), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'The clock shows how long you think. There is no time limit. If you answer very quickly and get it wrong a few times, the coach asks you to look at the board first.')),
     h('section', { class: 'set' }, h('h2', {}, 'When the coach stops you'), h('span', { class: 'lab' }, 'In opening practice'), pick('strictOpen', [['calm', 'Big mistakes'], ['normal', 'Mistakes'], ['strict', 'Small ones too']], 'seg', () => 'Saved.'), h('span', { class: 'lab', style: 'margin-top:14px' }, 'In bot games'), pick('strict', [['calm', 'Big mistakes'], ['normal', 'Mistakes'], ['strict', 'Small ones too']], 'seg', () => 'Saved.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'The coach shows you the other mistakes after the game. To play bot games without the coach, turn him off in the Play tab.')),
     h('section', { class: 'set' }, h('h2', {}, 'Player'), h('p', {}, S.user), h('button', { disabled: !!S.job, onclick: async () => { await remember(null); S.store = null; welcome(); } }, 'Switch player'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, "The app saves the progress of each player separately on this device.")),
+    h('section', { class: 'set' }, h('h2', {}, 'About'), h('p', { class: 'small quiet' }, 'Pattern Coach is not affiliated with Chess.com or Lichess, and they do not endorse it. It reads the public game data of Chess.com.')),
     h('section', { class: 'set' }, h('h2', {}, 'Which games to use'), Object.entries(names).map(([k, t]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.set.classes.includes(k), disabled: !!S.job, onchange: async e => { const c = new Set(S.set.classes); e.target.checked ? c.add(k) : c.delete(k); if (!c.size) { e.target.checked = true; return toast('Keep at least one type.'); } S.set.classes = [...c]; await S.store.set('settings', S.set); toast('Saved. Get new games from the Focus tab.'); } }), t)), h('p', { class: 'small quiet' }, 'Bullet games are off at first, because many mistakes there happen only because you must play fast.')),
     h('section', { class: 'set' }, h('h2', {}, 'Add games from a file'), h('p', { class: 'small quiet' }, "Use this if the app can't reach Chess.com. Download your games from Chess.com as a PGN file, then choose that file here."), pgn, h('button', { disabled: !!S.job, onclick: () => pgn.click() }, 'Choose PGN file')),
     h('section', { class: 'set' }, h('h2', {}, 'Move to another device'), h('p', { class: 'small quiet' }, 'Your progress is saved only on this device. Save a backup here, then restore it on the other device. This replaces all progress on the other device.'), bak, h('div', { class: 'row' }, h('button', { onclick: async () => { const u = URL.createObjectURL(new Blob([JSON.stringify(await S.store.backup())], { type: 'application/json' })); h('a', { href: u, download: `pattern-coach-${S.user}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000); } }, 'Save backup'), h('button', { onclick: () => bak.click() }, 'Restore backup'))),

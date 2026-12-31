@@ -1,19 +1,21 @@
 // A mark for every move of a game, for both players: from brilliant to blunder.
 import { Chess } from '../vendor/chess.js';
 import { winPct, uciOf, play, seeSquare, gainOf, flipTurn, cleanPgn, VAL, NAME } from './core.js';
+import { deeds } from './quiet.js';
 
-export const VERSION = 1, LOOK = 40000;        // raise when the rules below change, so games are marked again
+export const VERSION = 2, LOOK = 40000;        // raise when the rules below change, so games are marked again
 // The names and the cutoffs are the ones most online players know: 2, 5, 10 and 20 points of the chance to win.
 export const MARKS = {
   brilliant: { name: 'Brilliant', sign: '!!', what: 'You gave up a piece, and it was the right idea.' },
   great: { name: 'Great', sign: '!', what: 'The only good move in the position.' },
-  best: { name: 'Best', sign: '★', what: 'The first choice of the chess engine.' },
+  tricky: { name: 'Tricky', sign: '!?', what: 'Not the best move, but many players answer it badly.' },
+  best: { name: 'Best', sign: '1', what: 'The first choice of the chess engine.' },
   excellent: { name: 'Excellent', sign: '✓✓', what: 'Almost as good as the best move.' },
   good: { name: 'Good', sign: '✓', what: 'Not the best move, but it loses very little.' },
   book: { name: 'Book', sign: '≡', what: 'A known opening move.' },
   inaccuracy: { name: 'Inaccuracy', sign: '?!', what: 'A small mistake. It loses 5 to 10 points of your chance to win.' },
   mistake: { name: 'Mistake', sign: '?', what: 'It loses 10 to 20 points of your chance to win.' },
-  miss: { name: 'Miss', sign: '✕', what: 'Your opponent made a mistake, and you did not use it.' },
+  miss: { name: 'Miss', sign: '○', what: 'You had a big chance, and you did not use it.' },
   blunder: { name: 'Blunder', sign: '??', what: 'A very big mistake. It loses 20 points or more of your chance to win.' },
 };
 export const KINDS = Object.keys(MARKS);
@@ -22,17 +24,43 @@ const epd = f => f.split(' ').slice(0, 4).join(' ');
 export const byLoss = (loss, first) => (first ? 'best' : loss < 2 ? 'excellent' : loss < 5 ? 'good' : loss < 10 ? 'inaccuracy' : loss < 20 ? 'mistake' : 'blunder');
 
 // What the opponent could take after this move, in points, beyond what the move itself won. 0: nothing is offered.
-export function offered(m) {
+// left: a piece that was already attacked and is left there on purpose, because this move does something stronger.
+export function offered(m, left = false) {
   const a = new Chess(m.after), me = m.color, won = (m.captured ? VAL[m.captured] : 0) + (m.promotion ? VAL[m.promotion] - 1 : 0); if (a.isGameOver()) return null;
   let top = null; for (const p of a.board().flat()) if (p && p.color === me && !'pk'.includes(p.type)) { const s = seeSquare(a, p.square); if (s - won >= 2 && (!top || s > top.pts)) top = { sq: p.square, piece: p.type, pts: s }; }
   if (!top) return null;
+  if (left) {
+    if (top.sq === m.to) return null; const f = flipTurn(m.after); if (!f) return top; const c = new Chess(f);
+    return threat(m) || c.moves({ verbose: true }).some(x => x.from === m.to && x.captured && gainOf(c, uciOf(x)) >= 1) ? top : null;
+  }
   // A piece that was already lost, and could not be saved, is no gift.
   const f = flipTurn(m.before); if (!f) return top.sq === m.to ? top : null;
   const was = seeSquare(new Chess(f), top.sq === m.to ? m.from : top.sq); return was >= 2 ? null : top;
 }
 // at(i): the engine's view of the position before move i. events: the mistakes that were checked more deeply.
-export async function markMoves(game, moves, at, engine, names = {}, { onProgress, stopped = () => false } = {}) {
-  const wrong = new Map((game.analysis?.events || game.events || []).map(e => [e.ply, e])), line = [], out = [], top = [], acc = [[], []]; let book = 0, slip = null;
+// What kind of problem does this move set? null: none. Only moves with a real threat or a sacrifice can be tricky.
+export function threat(m) {
+  if (offered(m)) return 'gift'; const f = flipTurn(m.after);
+  if (f) { const c = new Chess(f); if (c.moves().some(x => x.endsWith('#'))) return 'mate'; }
+  const d = deeds(m.before, m.from + m.to + (m.promotion || '')), a = new Chess(m.after), aims = a.board().flat().filter(p => p && p.color !== m.color && p.type !== 'p' && a.attackers(p.square, m.color).includes(m.to) && (p.type === 'k' || VAL[p.type] > VAL[a.get(m.to).type] || !a.attackers(p.square, p.color).length));
+  return aims.length > 1 ? 'fork' : d.some(x => ['attack', 'kick', 'check'].includes(x.k)) ? 'attack' : null;
+}
+// Tricky: a good move or a small mistake that few people play, and that most people of this level answer with a big mistake.
+// people(ply): the moves people play in the position before that move, most likely first.
+async function trap(moves, i, best, people, engine) {
+  const m = moves[i], u = uciOf(m), kind = threat(m); if (!kind || kind === 'attack') return null;      // one simple attack is not enough
+  const back = moves[i - 1]?.captured && moves[i - 1].to === m.to, retreat = !m.captured && m.piece !== 'p' && (m.color === 'w' ? m.to[1] < m.from[1] : m.to[1] > m.from[1]) && !new Chess(m.after).inCheck(); if (back || retreat) return null;
+  if (threat(new Chess(m.before).move({ from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4] })) === kind) return null;          // the best move had the same idea
+  const me = people(i).find(x => x.uci.slice(0, 4) === u.slice(0, 4)); if (!me || me.p > .08) return null;
+  const v = await engine.moves(m.after, 24, LOOK * 3); if (v.length < 3) return null; const top = winPct(v[0].score), lost = new Map(v.map(x => [x.uci.slice(0, 4), top - winPct(x.score)])), ans = people(i + 1);
+  let bad = 0, worst = null; for (const x of ans) if ((lost.get(x.uci.slice(0, 4)) ?? (v.length >= 24 ? 100 : 0)) >= 10) { bad += x.p; worst ||= x; }
+  return bad >= .6 && worst.p >= .25 ? { kind, reply: worst.uci, p: Math.round(100 * worst.p), bad: Math.round(100 * bad), right: v[0].uci } : null;
+}
+// How big a score is in plain points, also when one side is already lost: allowing checkmate still counts.
+const flat = z => (z.mate !== undefined ? (z.mate > 0 ? 3000 : -3000) - 10 * z.mate : Math.max(-2500, Math.min(2500, z.cp)));
+export const DECIDED = 700;
+export async function markMoves(game, moves, at, engine, names = {}, { onProgress, stopped = () => false, people = null } = {}) {
+  const wrong = new Map((game.analysis?.events || game.events || []).map(e => [e.ply, e])), line = [], out = [], top = [], acc = [[], []]; let book = 0, slip = null, gave = 0;
   const r = game.rating || 1200, need = r < 1000 ? 8 : r < 1800 ? 12 : 15;      // the lower the rating, the more generous
   for (let i = 0; i < Math.min(moves.length, 30); i++) if (names[epd(moves[i].after)]) book = i + 1;
   for (let i = 0; i < moves.length; i++) {
@@ -41,45 +69,73 @@ export async function markMoves(game, moves, at, engine, names = {}, { onProgres
     onProgress?.((i + 1) / moves.length);
     const e = mine && wrong.get(i); let k = e ? e.loss >= 20 ? 'blunder' : 'mistake' : mine && wrong.size && loss >= 10 ? 'inaccuracy' : byLoss(loss, first);
     // A miss: they had just gone wrong, and this move gives the present back without making things worse than before.
-    const real = e ? 100 - winPct(e.reply.score) : now; if ((k === 'mistake' || k === 'blunder') && slip !== null && real >= slip - 5 && real >= 30) k = 'miss';
-    slip = null;
+    const real = e ? 100 - winPct(e.reply.score) : now; if ((k === 'mistake' || k === 'blunder') && slip !== null && (real >= slip - 5 && real >= 30 || gave >= 20)) k = 'miss';
+    if (a.score.mate > 0 && a.score.mate <= 3 && !(now === 100 && (moves[i].san.endsWith('#') || b.score.mate !== undefined && Math.abs(b.score.mate) < a.score.mate + 2))) k = 'miss';      // checkmate was close, and this move lets it go
+    if (!e && !first && loss < 10 && !m.san.endsWith('#') && b.score.mate !== 0 && k !== 'miss' && flat(a.score) + flat(b.score) >= DECIDED) k = 'mistake';      // a big step down in a game that was already decided
+    slip = null; gave = 0;
     if (!e && i < book && loss < 5) k = 'book';
-    else if (!e && loss < 2 && now >= 25 && !a.over) {
+    else if (!e && k !== 'mistake' && k !== 'miss' && loss < 2 && now >= 25 && !a.over) {
       // Only moves that are neither forced nor obvious can be more than "best".
       const c = new Chess(m.before), back = i && moves[i - 1].captured && moves[i - 1].to === m.to, gift = now >= 50 && offered(m), easy = m.captured && gainOf(c, u) >= 2, plain = a.score.mate > 0 && a.score.mate <= 1;
-      if (c.moves().length > 3 && !plain && (gift || !back && !easy)) {
-        const v = await engine.moves(m.before, 3, LOOK * 2), o = v.find(x => x.uci !== u); if (o) { const next = winPct(o.score), gap = Math.min(was, now) - next;
+      if (c.moves().length > 1 && !plain && (gift || !back)) {
+        const v = await engine.moves(m.before, 3, LOOK * (gift || first ? 5 : 2)), o = v.find(x => x.uci !== u), own = v.find(x => x.uci === u); if (o) { const next = winPct(o.score), gap = (own ? winPct(own.score) : Math.min(was, now)) - next;
         if (gift && next < (r < 1000 ? 95 : 90) && gap >= (r < 1000 ? 0 : 3)) { const deep = await engine.eval(m.after, 150000); if (100 - winPct(deep.score) >= Math.max(50, was - 4)) k = 'brilliant'; }
         if (k !== 'brilliant' && first && gap >= need && next < 85 && !(gift && m.captured && easy)) k = 'great';
         if (mine && (k === 'brilliant' || k === 'great')) top.push({ ply: i, k, uci: u, gap: Math.round(gap), next: Math.round(next), alt: o?.uci, gift: k === 'brilliant' ? gift : undefined, score: a.score, now: Math.round(now), pv: [u, ...b.pv].slice(0, 9) });
         }
       }
     }
-    if (loss >= 10) slip = 100 - was;                                   // for the other player: their chance before this mistake
-    acc[mine ? 0 : 1].push([i, loss]); out.push(KINDS.indexOf(k));
+    if (people && (k === 'good' || k === 'inaccuracy') && i >= 2 && now >= 15 && a.pv[0]) {
+      const t = await trap(moves, i, a.pv[0], people, engine);
+      if (t) { k = 'tricky'; if (mine) { const c = new Chess(m.after); play(c, t.reply); const w = await engine.eval(c.fen(), LOOK); top.push({ ply: i, k, uci: u, gap: 0, alt: a.pv[0], score: a.score, now: Math.round(now), ...t, pv: [u, t.reply, ...w.pv].slice(0, 9) }); } }
+    }
+    if (loss >= 10) { slip = 100 - was; gave = loss; }                                   // for the other player: their chance before this mistake
+    if (r < 1000 && !e && ['best', 'excellent', 'good', 'inaccuracy'].includes(k) && loss < 12 && now >= 50 && i >= 6) {
+      const gift = offered(m, true), v = gift && !offered(m) ? await engine.moves(m.before, 3, LOOK) : [], o = v.find(x => x.uci !== u);
+      if (o && winPct(o.score) < 95) {
+        const c = new Chess(m.after); let take = 100; for (const x of c.moves({ verbose: true }).filter(x => x.to === gift.sq)) take = Math.min(take, winPct((await engine.eval(x.after, LOOK)).score));
+        if (take >= 70) { k = 'brilliant'; if (mine) top.push({ ply: i, k, uci: u, gap: 0, next: Math.round(winPct(o.score)), gift, take: Math.round(take), score: a.score, now: Math.round(now), pv: [u, ...b.pv].slice(0, 9) }); }
+      }
+    }
+    acc[mine ? 0 : 1].push([i, loss]); out.push(KINDS.indexOf(k).toString(36));
   }
   const end = await at(moves.length), l = winPct(end.score), turn = new Chess(moves.at(-1).after).turn(); line.push(Math.round(turn === game.color ? l : 100 - l));
   return { v: VERSION, k: out.join(''), line, top, acc: acc.map(x => accuracy(x, line)) };
 }
-// One number for a whole game, with the formula Lichess publishes: moves in sharp positions count more, and bad moves pull the number down.
+// One number for a whole game. The shape is the formula Lichess publishes: moves in sharp positions count more, and bad moves pull the number down.
+// Its steepness and the floor for a single bad move were fitted on six games with known results (12 players): average difference 4 points, 7 on games left out.
 export function accuracy(l, line) {
-  if (!l.length) return null; const size = Math.max(2, Math.min(8, Math.round(line.length / 10))), of = loss => Math.min(100, Math.max(0, 103.1668 * Math.exp(-.04354 * loss) - 3.1669 + 1));
+  if (!l.length) return null; const size = Math.max(2, Math.min(8, Math.round(line.length / 10))), of = loss => Math.min(100, Math.max(0, 103.1668 * Math.exp(-.06 * loss) - 3.1669 + 1));
   const w = i => { const a = line.slice(Math.max(0, Math.min(i - size + 2, line.length - size)), Math.max(size, i + 2)), m = a.reduce((x, y) => x + y, 0) / a.length; return Math.min(12, Math.max(.5, Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length))); };
-  let W = 0, S = 0, H = 0; for (const [i, loss] of l) { const a = of(loss), x = w(i); W += x; S += a * x; H += 1 / Math.max(1, a); }
+  let W = 0, S = 0, H = 0; for (const [i, loss] of l) { const a = of(loss), x = w(i); W += x; S += a * x; H += 1 / Math.max(20, a); }
   return Math.round((S / W + l.length / H) / 2 * 10) / 10;
 }
+// How strong this one game looked: the rating, moved up or down by the accuracy and the result. Only a rough guess:
+// in 186 games from every level, accuracy and rating were only weakly linked (r = 0.26). TYPICAL: the normal accuracy at each level (Lichess scale).
+const TYPICAL = [[750, 69], [1050, 71], [1350, 72], [1650, 74], [1950, 76], [2250, 78]];
+export function playedLike(acc, rating, result, scale = r => r) {
+  if (!rating || acc === null || acc === undefined) return null; const r = Math.max(750, Math.min(2250, scale(rating))), i = Math.min(TYPICAL.length - 2, TYPICAL.findLastIndex(x => x[0] <= r)), [a, b] = [TYPICAL[i], TYPICAL[i + 1]];
+  const usual = a[1] + (b[1] - a[1]) * (r - a[0]) / (b[0] - a[0]);
+  return Math.max(100, Math.round((rating + 25 * (acc - usual) + (result === 'win' ? 200 : result === 'loss' ? -250 : 0)) / 50) * 50);
+}
+const clean = e => ({ eval: (fen, nodes) => e.eval(fen, nodes, true, true), moves: (fen, multi, nodes) => e.moves(fen, multi, nodes, true) });
 export async function markGame(game, engine, names, o) {
   const c = new Chess(); c.loadPgn(cleanPgn(game.pgn)); const mv = c.history({ verbose: true }), e = [];
-  engine.forget?.();                                                    // the same game always gets the same marks
+  engine = clean(engine);                                               // the same game always gets the same marks
   return markMoves(game, mv, i => e[i] ||= engine.eval(i < mv.length ? mv[i].before : mv.at(-1).after, LOOK, true), engine, names, o);
 }
-export const kindOf = (marks, ply) => KINDS[+marks.k[ply]];
+export const kindOf = (marks, ply) => KINDS[parseInt(marks.k[ply], 36)];
 // How often each mark was given: { best: [you, opponent], ... }
 export function tally(marks, color) {
-  const t = Object.fromEntries(KINDS.map(k => [k, [0, 0]])); [...marks.k].forEach((x, i) => { t[KINDS[+x]][(i % 2 ? 'b' : 'w') === color ? 0 : 1]++; }); return t;
+  const t = Object.fromEntries(KINDS.map(k => [k, [0, 0]])); [...marks.k].forEach((x, i) => { t[KINDS[parseInt(x, 36)]][(i % 2 ? 'b' : 'w') === color ? 0 : 1]++; }); return t;
 }
 // Why a very good move was good, in words. The rest of the reason comes from ideas.js.
 export function praise(t, fen) {
+  if (t.k === 'tricky') {
+    const c = new Chess(fen); play(c, t.uci); const at = c.fen(), r = play(new Chess(at), t.reply).san, good = play(new Chess(at), t.right).san, better = play(new Chess(fen), t.alt).san;
+    return `About ${t.p} of 100 players at this level answer ${r}, and it is a big mistake. The right answer is ${good}. The best move for you was ${better}.`;
+  }
+  if (t.take) return `Your ${NAME[t.gift.piece]} on ${t.gift.sq} was under attack. You left it there and played something stronger. If they take it, your chance to win is still ${t.take}%.`;
   const alt = t.alt && play(new Chess(fen), t.alt).san, only = alt ? `The next best move, ${alt}, gives you only ${t.next}%. Your move gives ${t.now}%.` : '';
   return t.k === 'brilliant' ? `They can take your ${NAME[t.gift.piece]} on ${t.gift.sq}, but it does not help them. ${only}` : `This was the only good move. ${only}`;
 }

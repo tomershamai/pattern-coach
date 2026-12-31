@@ -33,25 +33,26 @@ export class Engine {
   }
   #next() {
     if (!this.up || this.current || !this.queue.length) return;
-    const j = this.current = this.queue.shift(); if (this.wipe) { this.wipe = false; this.port.post('ucinewgame'); }
+    const j = this.current = this.queue.shift(); if (this.wipe || j.clean) { this.wipe = false; this.port.post('ucinewgame'); }
     if ((j.multi || 1) !== (this.mpv || 1)) { this.mpv = j.multi || 1; this.port.post('setoption name MultiPV value ' + this.mpv); }
     this.port.post('position fen ' + j.fen); this.port.post('go nodes ' + j.nodes);
   }
-  // Empties the engine's memory, so earlier positions do not change the next answers.
+  // Empties the engine's memory, so earlier positions do not change the next answers. `clean` does it for one question:
+  // then the answer is always the same, whatever else the engine is working on.
   forget() { if (this.up && !this.current) this.port.post('ucinewgame'); else this.wipe = true; }
   // Scores for the best `multi` moves in one go (for the bots).
-  moves(fen, multi = 40, nodes = 20000) {
+  moves(fen, multi = 40, nodes = 20000, clean = false) {
     if (this.dead) return Promise.reject(this.dead);
-    return new Promise((ok, no) => { this.queue.unshift({ fen, nodes, multi, ok, no }); this.#next(); });
+    return new Promise((ok, no) => { this.queue.unshift({ fen, nodes, multi, clean, ok, no }); this.#next(); });
   }
   // Finished positions are scored by the rules, everything else by Stockfish.
-  eval(fen, nodes = 40000, urgent = false) {
+  eval(fen, nodes = 40000, urgent = false, clean = false) {
     const ch = new Chess(fen);
     if (ch.isCheckmate()) return Promise.resolve({ score: { mate: -0.5 }, pv: [], over: true });
     if (ch.isStalemate() || ch.isInsufficientMaterial()) return Promise.resolve({ score: { cp: 0 }, pv: [], over: true });
     if (this.dead) return Promise.reject(this.dead);
     return new Promise((ok, no) => {
-      const job = { fen, nodes, ok, no };
+      const job = { fen, nodes, clean, ok, no };
       urgent ? this.queue.unshift(job) : this.queue.push(job);
       this.#next();
     });

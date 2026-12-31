@@ -33,11 +33,11 @@ export function fromApi(g, user) {
   const me = color === 'w' ? g.white : g.black, opp = color === 'w' ? g.black : g.white;
   const draw = ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'];
   return { id: g.url.split('/').pop(), url: g.url, pgn: g.pgn, color, timeControl: g.time_control, timeClass: g.time_class, endTime: g.end_time,
-    rating: me.rating, opponent: opp.username, oppRating: opp.rating, result: me.result === 'win' ? 'win' : draw.includes(me.result) ? 'draw' : 'loss', how: me.result === 'win' ? opp.result : me.result };
+    rating: me.rating, opponent: opp.username, oppRating: opp.rating, result: me.result === 'win' ? 'win' : draw.includes(me.result) ? 'draw' : 'loss', how: me.result === 'win' ? opp.result : me.result, ...(g.accuracies && { theirs: color === 'w' ? [g.accuracies.white, g.accuracies.black] : [g.accuracies.black, g.accuracies.white] }) };
 }
 
 // Newest first, one month at a time, until we have `want` games and have caught up with `newest`.
-export async function fetchGames(user, { want, classes, newest = 0, known = new Set(), onProgress }) {
+export async function fetchGames(user, { want, classes, newest = 0, known = new Set(), onProgress, onKnown }) {
   let list; try { list = (await getJson(API + encodeURIComponent(user.toLowerCase()) + '/games/archives')).archives; }
   catch (e) { if (e.code === 404) throw new Error(`Chess.com has no player called "${user}". Check the spelling.`); throw e; }
   const out = []; let have = 0;
@@ -48,7 +48,7 @@ export async function fetchGames(user, { want, classes, newest = 0, known = new 
     for (const g of games) {
       oldest = Math.min(oldest, g.end_time);
       if (g.rules !== 'chess' || !g.pgn || !classes.includes(g.time_class) || !/\n1\. /.test(g.pgn)) continue;
-      have++; const x = fromApi(g, user); if (!known.has(x.id)) out.push(x);
+      have++; const x = fromApi(g, user); if (!known.has(x.id)) out.push(x); else onKnown?.(x);
     }
     if (have >= want && oldest <= newest) break;
     if (have >= want && !newest) break;
