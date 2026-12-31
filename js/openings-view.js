@@ -8,6 +8,12 @@ import { BOTS } from './bot.js';
 import { h, plural, show, showFit, board, sq2, talk, acts, pawn, cheer, moving } from './ui.js';
 
 const pips = (n, of) => h('span', { class: 'pips', role: 'img', 'aria-label': `${n} of ${of} lessons known` }, Array.from({ length: of }, (_, i) => h('i', { class: i < n ? 'on' : '' })));
+// For the plan of the day: an opening you began, else the one you score worst with, else the one you play most.
+export async function nextOpening(ctx) {
+  const st = (await ctx.S.store.get('openings')) || {}, seen = c => c.lines.filter((_, i) => st[lineId(c, i)]).length, open = COURSES.filter(c => mastery(st, c) < c.lines.length), rows = open.map(c => ({ c, r: record(c, ctx.scoped()) }));
+  const begun = open.filter(c => seen(c)).sort((a, b) => seen(b) - seen(a))[0], weak = rows.filter(x => x.r.n >= 3).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0], most = rows.sort((a, b) => b.r.n - a.r.n)[0], c = begun || weak?.c || most?.c;
+  return c && { name: c.name, start: () => learn(ctx, c, { guided: seen(c) < c.lines.length }) };
+}
 let side = 'w';                                                                   // which colour's list is open
 export async function openingsHome(ctx) {
   const st = (await ctx.S.store.get('openings')) || {}; if (ctx.S.view !== 'openings') return;
@@ -106,7 +112,7 @@ function learn(ctx, c, { guided = true, only = null } = {}) {
   }
   async function end() {
     all = (await ctx.S.store.get('openings')) || {}; const id = lineId(c, i), o = all[id] || { ok: 0 }, was = seen(i);
-    if (!guided) o.ok = miss ? Math.max(0, o.ok - 1) : o.ok + 1; all[id] = o; await ctx.S.store.set('openings', all); if (!on()) return;
+    if (!guided) o.ok = miss ? Math.max(0, o.ok - 1) : o.ok + 1; all[id] = o; await ctx.S.store.set('openings', all); ctx.did('opening'); if (!on()) return;
     const left = T.order.filter(x => !seen(x)).length, v = c.lines[i].v, btn = (t, f, cls = '') => h('button', { class: cls, onclick: () => { only = null; f(); } }, t), again = () => { guided = false; blind(); };
     if (!guided && !miss) cheer(); const done = !left && T.order.every(x => score(x) >= 2);
     const head = guided ? `You learned: ${v}` : miss > 2 ? `${plural(miss, 'mistake')}. Try it again` : miss ? `Good. Only ${plural(miss, 'mistake')}` : 'Perfect';

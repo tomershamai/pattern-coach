@@ -181,3 +181,21 @@ test('practice: opponents castle about as often as people do', () => {
 });
 import { branches, shared } from '../js/openings.js';
 test('openings: the tree holds every line once, and neighbours share the most', () => { for (const c of COURSES) { const { order, root } = branches(c); assert.deepEqual([...order].sort((a, b) => a - b), c.lines.map((_, i) => i), c.id); assert.ok(root.kids.length > 1, c.id); for (let i = 0; i < c.lines.length; i++) for (let j = 0; j < i; j++) { const n = shared(c, i, j); assert.ok(n < c.lines[i].moves.split(' ').length && n < c.lines[j].moves.split(' ').length, c.id + ' one line contains another'); } } });
+import { quickLimit, slowDown, paceNote, stage, shouldAsk, askKind } from '../js/pace.js';
+const ans = (...l) => l.map(([t, r, s]) => ({ t, right: !!r, shown: !!s }));
+test('pace: only quick AND wrong answers bring up the pop-up', () => {
+  assert.ok(slowDown(ans([3, 0], [2, 0]))); assert.equal(slowDown(ans([3, 0], [2, 0])).sec, 3);
+  assert.equal(slowDown(ans([2, 1], [2, 1], [3, 1])), null);                                   // quick and right
+  assert.equal(slowDown(ans([20, 0], [25, 0], [18, 0])), null);                                // slow and wrong: they did look
+  assert.equal(slowDown(ans([2, 0])), null); assert.equal(slowDown(ans([2, 0], [3, 0], [9, 1])), null);   // one slip; or already better
+  assert.equal(slowDown(ans([2, 0, 1], [2, 0, 1])), null);                                     // asked to be shown: not a guess
+  assert.ok(slowDown(ans([2, 0], [15, 1], [3, 0]))); assert.equal(slowDown(ans([2, 0], [3, 0], [2, 0]), 1), null);   // rests after a pop-up
+});
+test('pace: quick is measured against the player', () => { assert.equal(quickLimit(ans([5, 1])), 6); assert.equal(quickLimit(ans([5, 1], [6, 1], [7, 1], [6, 1])), 4); assert.equal(quickLimit(ans([40, 1], [30, 1], [50, 1], [60, 1])), 10); });
+test('pace: the end note needs real evidence', () => { assert.ok(paceNote(ans([2, 0], [3, 0], [2, 1], [12, 1], [14, 1], [20, 1]))); assert.equal(paceNote(ans([2, 1], [3, 1], [2, 1], [12, 1], [14, 1], [20, 1])), null); assert.equal(paceNote(ans([2, 0], [12, 1])), null); });
+test('bot games: questions fade as checking gets better, and do not give the answer away', () => {
+  assert.equal(stage([]), 0); assert.equal(stage(Array(10).fill(true)), 1); assert.equal(stage(Array(30).fill(true)), 2); assert.equal(stage([...Array(30).fill(true), ...Array(5).fill(false)]), 0);
+  assert.equal(shouldAsk({ real: false, tense: false, since: 99, rnd: () => 0 }), false); assert.equal(shouldAsk({ real: false, tense: true, since: 1, rnd: () => 0 }), false); assert.equal(shouldAsk({ real: false, tense: true, since: 4, rnd: () => 0 }), true); assert.equal(shouldAsk({ real: true, since: 0, rnd: () => .8 }), true);
+  assert.equal(askKind('walked_into_tactic'), 'danger'); assert.equal(askKind('missed_capture'), 'chance');
+});
+test('puzzles: every position knows the move played before it', () => { for (const q of JSON.parse(fs.readFileSync(new URL('../data/puzzles.json', import.meta.url)))) { assert.equal(q.last?.length, 2, q.id); const c = new Chess(q.fen), p = c.get(q.last[1]); assert.ok(p && p.color !== c.turn(), q.id); const ep = q.fen.split(' ')[3]; if (ep !== '-') assert.equal(q.last[1][0], ep[0], q.id); } });

@@ -3,7 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { Chessground } from '../vendor/chessground.js';
 import { play, uciOf, winPct, classify } from './core.js';
 import { lesson } from './ideas.js';
-import { arrive, hold, drop, settle } from './motion.js';
+import { arrive, hold, drop as letGo, settle } from './motion.js';
 
 const $ = s => document.querySelector(s), main = $('#main');
 export function h(tag, props = {}, ...kids) {
@@ -84,7 +84,7 @@ export function board(fen, { color = 'w', onMove, onTap, last, arrows = [], hit 
     return { fen: f, orientation: color === 'w' ? 'white' : 'black', turnColor: turn, check: ch.inCheck(), lastMove: o.last, coordinates: true, viewOnly: !live, // fixed at creation: the board only listens for taps if it starts live
      
       animation: { enabled: moving(), duration: 220 }, highlight: { lastMove: true, check: true, custom: new Map((o.hit || []).map(s => [s, 'hit'])) },
-      movable: { free: false, color: o.onMove ? turn : undefined, dests, showDests: true, events: { after: (a, b, meta) => { drop(api.cg, grip, a, b, !!meta?.captured); const m = ch.moves({ verbose: true }).find(x => x.from === a && x.to === b && (!x.promotion || x.promotion === 'q')); o.onMove(uciOf(m)); } } },
+      movable: { free: false, color: o.onMove ? turn : undefined, dests, showDests: true, events: { after: (a, b, meta) => { letGo(api.cg, grip, a, b, !!meta?.captured); const m = ch.moves({ verbose: true }).find(x => x.from === a && x.to === b && (!x.promotion || x.promotion === 'q')); o.onMove(uciOf(m)); } } },
       premovable: { enabled: false }, draggable: { enabled: !!o.onMove, showGhost: true }, selectable: { enabled: true }, events: { select: s => o.onTap?.(s) },
       drawable: { enabled: false, visible: true, brushes: BRUSHES, autoShapes: (o.arrows || []).filter(a => a[0]).map(a => arrow(a, color)) } };
   };
@@ -96,6 +96,46 @@ export function board(fen, { color = 'w', onMove, onTap, last, arrows = [], hit 
   return api;
 }
 export const after = (fen, uci) => { const c = new Chess(fen); play(c, uci); return c.fen(); };
+// A drop-down: the button shows what you have now, tapping it opens the others underneath.
+// list: [id, name, a few words]. art(id): the picture. host: what listens for a tap elsewhere.
+export function drop({ label, list, art, now, pick, host = document }) {
+  const words = ([, name, about]) => h('span', about ? { class: 'who' } : {}, about ? [h('strong', {}, name), h('span', {}, about)] : name), cur = h('button', { class: 'cur', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: () => toggle() }), menu = h('div', { class: 'menu', role: 'listbox', 'aria-label': label, hidden: true }), box = h('div', { class: 'drop' }, cur, menu);
+  const draw = () => { const x = list.find(x => x[0] === now()); cur.replaceChildren(art(x[0]), words(x), h('i', { class: 'chev', 'aria-hidden': 'true' })); cur.setAttribute('aria-label', `${label}: ${x[1]}. Change`); for (const b of menu.children) b.setAttribute('aria-selected', String(b.dataset.id === x[0])); };
+  const out = e => { if (!box.isConnected || !box.contains(e.target)) toggle(false); };
+  const toggle = (open = menu.hidden) => {
+    if (open && !menu.childElementCount) menu.append(...list.map(x => h('button', { role: 'option', 'data-id': x[0], onclick: () => { pick(x[0]); toggle(false); cur.focus({ preventScroll: true }); } }, art(x[0]), words(x))));
+    menu.hidden = !open; cur.setAttribute('aria-expanded', String(open)); draw(); host[open ? 'addEventListener' : 'removeEventListener']('pointerdown', out);
+    if (open) { box.scrollIntoView({ block: 'start', behavior: moving() ? 'smooth' : 'auto' }); menu.querySelector('[aria-selected=true]')?.focus({ preventScroll: true }); }
+  };
+  box.addEventListener('keydown', e => { if (menu.hidden) return; const all = [...menu.children], k = all.indexOf(document.activeElement), to = { ArrowDown: k + 1, ArrowUp: k < 0 ? all.length - 1 : k - 1, Home: 0, End: all.length - 1 }[e.key]; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); toggle(false); cur.focus(); } else if (to !== undefined) { e.preventDefault(); all[(to + all.length) % all.length].focus(); } });
+  draw(); return box;
+}
+// The opponent's last move in one of your own games, just before a given ply.
+const played = new WeakMap();
+export function lastMove(g, ply) {
+  if (!played.has(g)) { const c = new Chess(); try { c.loadPgn(g.pgn); } catch { /* no moves to show */ } played.set(g, c.history({ verbose: true })); }
+  const m = played.get(g)[ply - 1]; return m ? [m.from, m.to] : undefined;
+}
+// From here on the board marks their last move whenever it shows this position.
+export function marks(b, fen, last) { if (!last) return b; const set = b.set; b.set = (f, o = {}) => set(f, f === fen ? { ...o, last: o.last || last } : o); return b; }
+// The board as it looked before that move, only to let it slide (what was taken is not known here).
+export function undone(fen, [from, to]) {
+  const c = new Chess(fen), p = c.get(to); if (!p || p.type === 'k' && Math.abs(from.charCodeAt(0) - to.charCodeAt(0)) === 2) return null;
+  c.remove(to); c.put(p, from); return c.fen();
+}
+// A small still board for lists. hit: squares to mark, move: the move that was played.
+export function mini(fen, { color = 'w', move, hit = [] } = {}) {
+  const c = new Chess(fen), on = move ? sq2(move) : [], cells = [];
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) { const R = color === 'w' ? 7 - r : r, F = color === 'w' ? f : 7 - f, sq = 'abcdefgh'[F] + (R + 1), p = c.get(sq); cells.push(h('i', { class: ((R + F) % 2 ? 'l' : 'd') + (on.includes(sq) ? ' on' : '') + (hit.includes(sq) ? ' hit' : '') }, p ? h('b', { class: `tk ${p.type} ${p.color === 'w' ? 'lite' : 'dark'}` }) : null)); }
+  return h('span', { class: 'mb', 'aria-hidden': 'true' }, cells);
+}
+// Counts up, and rests while the app is in the background.
+export function stopwatch(visible) {
+  let sum = 0, from = 0, tick = 0; const el = h('span', { class: 'clock num', role: 'timer', 'aria-hidden': 'true' }), sec = () => sum + (from ? (performance.now() - from) / 1000 : 0), paint = () => { const s = Math.floor(sec()); el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const vis = () => { if (document.hidden && from) { sum = sec(); from = 0; } else if (!document.hidden && tick && !from) from = performance.now(); };
+  const w = { el: visible ? el : null, start() { if (tick || sum) return; from = performance.now(); document.addEventListener('visibilitychange', vis); tick = setInterval(() => (el.isConnected || !visible ? paint() : w.stop()), 250); }, stop() { if (tick) { sum = sec(); from = 0; clearInterval(tick); tick = 0; document.removeEventListener('visibilitychange', vis); paint(); } return sum; } };
+  paint(); return w;
+}
 export const sq2 = u => [u.slice(0, 2), u.slice(2, 4)];
 
 

@@ -1,9 +1,10 @@
 // Playing a bot, with a coach that steps in when a move goes wrong.
 import { Chess } from '../vendor/chess.js';
-import { play, uciOf, winPct, classify, threatened, NAME } from './core.js';
+import { play, uciOf, winPct, classify, threatened, seeSquare, NAME, PATTERNS } from './core.js';
 import { BOTS, botMove, epd } from './bot.js';
 import { portrait } from './faces.js';
-import { h, plural, show, showFit, board, sq2, demo, fromEvent, after, talk, acts, MISSED, once, taken, cheer, flash } from './ui.js';
+import { askKind, shouldAsk } from './pace.js';
+import { h, plural, show, showFit, board, mini, drop, sq2, demo, fromEvent, after, talk, acts, MISSED, once, taken, cheer, flash } from './ui.js';
 
 let run = 0, B = null;                      // `run` changes whenever the screen is left, so late answers are dropped
 export const leavePlay = () => { run++; };
@@ -28,15 +29,40 @@ export function closest(games) {
   if (m < 200) return null; const r = 100 * n / m; return BOTS.filter(b => b.rate).sort((a, b) => Math.abs(a.rate - r) - Math.abs(b.rate - r))[0];
 }
 
+// ---------- games you were winning ----------
+// The move that lost the advantage, newest first: { g, e, moves: up to that move, done }
+export async function wonGames(ctx) {
+  const done = (await ctx.S.store.get('won')) || {}, out = [];
+  for (const g of ctx.analysed(ctx.scoped()).slice(-60).reverse()) { const e = g.analysis.events.find(x => x.threwWin); if (e) out.push({ g, e, done: !!done[e.id] }); }
+  return out;
+}
+export function playWon(ctx, { g, e }) {
+  const c = new Chess(); let moves; try { c.loadPgn(g.pgn); moves = c.history({ verbose: true }).slice(0, e.ply).map(uciOf); } catch { return; }
+  const at = new Chess(); moves.forEach(u => play(at, u)); if (at.fen().split(' ')[0] !== e.fen.split(' ')[0]) return;
+  ctx.playFrom({ bot: partner(ctx).id, color: g.color, coach: true, moves, events: [], base: moves.length, won: { id: e.id, opp: g.opponent, pct: Math.round(winPct(e.best.score)) } });
+}
+async function wonList(ctx) {
+  const l = await wonGames(ctx); if (!l.length) return null; const left = l.filter(x => !x.done), box = h('section', {}); let n = 3;
+  const draw = () => box.replaceChildren(h('h2', {}, 'Win the games you were winning'), h('p', { class: 'small quiet' }, `In these games you were winning, but one move changed that. Start again from that moment and win it. You won ${l.length - left.length} of ${l.length} so far.`),
+    h('ul', { class: 'list' }, left.slice(0, n).map(x => h('li', {}, h('button', { class: 'item withmini', onclick: () => playWon(ctx, x) }, h('span', { class: 'mrow' }, mini(x.e.fen, { color: x.g.color }), h('span', { class: 'who' }, h('strong', {}, `Against ${x.g.opponent}`), h('span', {}, `Move ${Math.floor(x.e.ply / 2) + 1}. You play ${x.g.color === 'w' ? 'White' : 'Black'}.`), h('span', {}, `Your chance to win was ${Math.round(winPct(x.e.best.score))}%.`))))))),
+    left.length > n ? h('button', { class: 'link', onclick: () => { n = 99; draw(); } }, `Show all ${left.length}`) : left.length ? '' : h('p', {}, 'You won them all. Well done!'));
+  draw(); return box;
+}
+
 export async function playHome(ctx) {
   const { S } = ctx, my = ++run, saved = await S.store.get('play'), near = closest(ctx.analysed(ctx.scoped()).slice(-30)); if (my !== run) return;
-  const opt = { color: 'w', coach: true, ...(await S.store.get('playopt')) }; if (my !== run) return;
+  const wonBox = await wonList(ctx), topic = ctx.focus(); if (my !== run) return;
+  const opt = { color: 'w', coach: true, ask: true, ...(await S.store.get('playopt')) }; if (my !== run) return;
   const keep = () => S.store.set('playopt', opt);
-  const seg = (key, list) => { const box = h('div', { class: 'seg', role: 'group' }); const draw = () => box.replaceChildren(...list.map(([v, t]) => h('button', { 'aria-pressed': String(opt[key] === v), onclick: () => { opt[key] = v; keep(); draw(); } }, t))); draw(); return box; };
+  let foe = BOTS.some(b => b.id === opt.bot) ? opt.bot : partner(ctx).id;
+  const seg = (key, list) => { const box = h('div', { class: 'seg', role: 'group' }); const draw = () => box.replaceChildren(...list.map(([v, t]) => h('button', { 'aria-pressed': String(opt[key] === v), onclick: () => { opt[key] = v; keep(); draw(); if (key === 'coach') asks.hidden = !v; } }, t))); draw(); return box; };
+  const asks = h('div', { hidden: !opt.coach }, h('span', { class: 'lab' }, 'Coach asks questions'), seg('ask', [[true, 'On'], [false, 'Off']]), h('p', { class: 'small quiet', style: 'margin:8px 0 0' }, askKind(topic) === 'chance' ? 'Sometimes the coach asks if you can win a piece. This helps you see your chances in real games.' : 'Sometimes the coach asks if your move is safe, before the move counts. This helps you check your moves in real games.'));
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Play'),
     saved?.moves?.length ? h('button', { class: 'main wide', style: 'margin-bottom:18px', onclick: () => playFrom(ctx, saved) }, `Continue against ${BOTS.find(b => b.id === saved.bot)?.name}`) : null,
-    h('div', { class: 'opts' }, h('div', {}, h('span', { class: 'lab' }, 'Coach'), seg('coach', [[true, 'On'], [false, 'Off']])), h('div', {}, h('span', { class: 'lab' }, 'You play'), seg('color', [['w', 'White'], ['b', 'Black'], ['r', 'Random']]))),
-    h('ul', { class: 'list' }, BOTS.map(b => h('li', {}, h('button', { class: 'item bot', onclick: () => playFrom(ctx, { bot: b.id, coach: opt.coach, color: opt.color === 'r' ? 'wb'[Math.floor(Math.random() * 2)] : opt.color, moves: [], events: [] }) }, face(b), h('span', { class: 'who' }, h('strong', {}, b.name), h('span', {}, b.about)), S.set.partner === b.id ? h('span', { class: 'tag' }, 'Your choice') : near === b ? h('span', { class: 'tag' }, 'Your level') : h('span')))))));
+    h('div', { class: 'opts foe' }, h('span', { class: 'lab' }, 'Your opponent'), drop({ label: 'Your opponent', list: BOTS.map(b => [b.id, b.name + (near === b ? ' (your level)' : ''), b.about]), art: id => portrait(id, 48), now: () => foe, pick: id => { foe = opt.bot = id; keep(); } }),
+      h('button', { class: (saved?.moves?.length ? '' : 'main ') + 'wide', style: 'margin-top:12px', onclick: () => playFrom(ctx, { bot: foe, coach: opt.coach, ask: opt.ask, color: opt.color === 'r' ? 'wb'[Math.floor(Math.random() * 2)] : opt.color, moves: [], events: [] }) }, 'Start a new game')),
+    h('div', { class: 'opts' }, h('div', {}, h('span', { class: 'lab' }, 'Coach'), seg('coach', [[true, 'On'], [false, 'Off']])), asks, h('div', {}, h('span', { class: 'lab' }, 'You play'), seg('color', [['w', 'White'], ['b', 'Black'], ['r', 'Random']]))),
+    wonBox));
 }
 
 export async function playFrom(ctx, game) {
@@ -44,19 +70,25 @@ export async function playFrom(ctx, game) {
   const P = { events: [], ...game, moves: [...game.moves] }, ch = new Chess(); P.moves.forEach(u => play(ch, u));
   const b = board(ch.fen(), { color: me, live: true }), side = h('div', { class: 'under' }), name = h('p', { class: 'opp' }), mat = h('div', { class: 'matbox' });
   showFit(h('div', { class: 'split' }, h('div', { class: 'left' }, name, b.el, mat), side)); const count = () => mat.replaceChildren(taken(ch.fen(), me));
+  const base = P.base || 0, kind = askKind(ctx.focus()), stat = { n: 0, ok: 0 }; let since = 9, log = []; S.store.get('asks').then(x => { log = x || []; });
+  if (P.ask === undefined) S.store.get('playopt').then(x => { P.ask = x?.ask !== false; });
+  const asked = right => { since = 0; stat.n++; if (right) stat.ok++; log = [...log, right].slice(-40); S.store.set('asks', log); };
   let book = null, ref = null; loadBook().then(x => { book = x; title(); }).catch(() => {});
   const openingName = () => { if (!book) return ''; const c = new Chess(); let n = ''; for (const u of P.moves.slice(0, 14)) { play(c, u); n = book.names[epd(c.fen())] || n; } return n; };
   const title = () => { count(); name.classList.toggle('thinks', ch.turn() !== me && !ch.isGameOver()); name.replaceChildren(h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name)), h('span', { class: 'quiet small' }, openingName())); };
-  const save = () => S.store.set('play', { bot: bot.id, color: me, coach: P.coach, moves: P.moves, events: P.events });
+  const save = () => S.store.set('play', { bot: bot.id, color: me, coach: P.coach, ask: P.ask, moves: P.moves, events: P.events, base, won: P.won });
   const last = () => P.moves.length ? sq2(P.moves.at(-1)) : undefined;
   const tools = (...x) => side.replaceChildren(...x.flat().filter(Boolean));
   const btn = (t, f, c) => h('button', { onclick: f, class: c }, t);
 
   function finish(text, resigned) {
     S.store.set('play', null); title(); b.set(ch.fen(), { last: last() }); if (ch.isCheckmate() && ch.turn() !== me) cheer();
+    const mated = ch.isCheckmate() && ch.turn() !== me; if (P.moves.length - base >= 16 || mated) ctx.did('game');
+    if (P.won && mated) S.store.get('won').then(x => S.store.set('won', { ...x, [P.won.id]: Date.now() }));
+    const checks = stat.n ? ` The coach asked you ${plural(stat.n, 'question')}. You got ${stat.ok} right.` : '';
     const ev = P.events, kept = ev.filter(e => !e.back).length;
-    tools(talk(text, ev.length ? `You made ${plural(ev.length, 'big mistake')}${ev.length > kept ? ` and took back ${ev.length - kept}` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Do you want to play again?' : P.coach ? 'No big mistakes. Well played.' : 'Next time, turn the coach on. Then I will show you your big mistakes.', { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
-      acts( ev.length ? btn('See my mistakes', () => ctx.review({ opponent: bot.name, color: me, analysis: { events: ev }, back: () => ctx.go('play') }), 'main') : null, btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, moves: [], events: [] })), btn('Other bots', () => ctx.go('play'))));
+    tools(talk(P.won && mated ? 'This time you won it!' : text, (ev.length ? `You made ${plural(ev.length, 'big mistake')}${ev.length > kept ? ` and took back ${ev.length - kept}` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Do you want to play again?' : P.coach ? 'No big mistakes. Well played.' : 'Next time, turn the coach on. Then I will show you your big mistakes.') + checks, { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
+      acts( ev.length ? btn('See my mistakes', () => ctx.review({ opponent: bot.name, color: me, analysis: { events: ev }, back: () => ctx.go('play') }), 'main') : null, P.won ? mated ? null : btn('Try again', () => playFrom(ctx, { ...P, moves: P.moves.slice(0, base), events: [] })) : btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, ask: P.ask, moves: [], events: [] })), btn(P.won ? 'More games' : 'Other bots', () => ctx.go('play'))));
   }
   function over() {
     if (ch.isCheckmate()) return finish(ch.turn() === me ? `${bot.name} wins by checkmate` : 'Checkmate. You win!'), true;
@@ -70,9 +102,26 @@ export async function playFrom(ctx, game) {
       const r = await ref.catch(() => null); if (!r?.pv[0] || !live() || ch.fen() !== fen) return; hint++; const d = fromEvent({ fen, best: r, pattern: 'drift' }, { reveal: false }).tabs[0];
       b.set(fen, { last: last(), onMove: u => moved(fen, u), hit: hint === 1 ? [] : d.show?.hit, arrows: hint === 1 ? [[r.pv[0].slice(0, 2).repeat(2), 'green']] : [[r.pv[0], 'green']] });
       speak(hint === 1 ? `Look at your ${NAME[ch.get(r.pv[0].slice(0, 2)).type]}.` : `${d.label}. ${d.cap}.`);
-    }), P.moves.length > 1 && btn('Take back', () => { if (P.moves.length < 2) return; ch.undo(); ch.undo(); P.moves.splice(-2); save(); yourTurn(); }), btn('Resign', () => { if (confirm('Resign this game?')) finish(`${bot.name} wins`, true); }));
+    }), P.moves.length - base > 1 && btn('Take back', () => { if (P.moves.length - base < 2) return; ch.undo(); ch.undo(); P.moves.splice(-2); save(); yourTurn(); }), btn('Resign', () => { if (confirm('Resign this game?')) finish(`${bot.name} wins`, true); }));
     const speak = (x, extra) => side.replaceChildren(P.coach || hint ? talk(x, null, { extra }) : h('p', { class: 'ask' }, x), row);
-    danger ? speak('One of your pieces is in danger. Do you see which one?', h('button', { class: 'link', onclick: () => { b.set(fen, { last: last(), hit: danger, onMove: u => moved(fen, u) }); speak(`Your ${NAME[ch.get(danger[0]).type]} is in danger.`); } }, 'Show me')) : speak('Your move');
+    danger ? speak('One of your pieces is in danger. Do you see which one?', h('button', { class: 'link', onclick: () => { b.set(fen, { last: last(), hit: danger, onMove: u => moved(fen, u) }); speak(`Your ${NAME[ch.get(danger[0]).type]} is in danger.`); } }, 'Show me')) : speak(P.won && P.moves.length === base ? `You were winning against ${P.won.opp}` : 'Your move');
+    if (P.won && P.moves.length === base) side.querySelector('.bubble')?.append(h('p', {}, `Your chance to win was ${P.won.pct}%. Take your time, find a good move, and win it.`));
+    if (!danger && P.coach && P.ask !== false && kind === 'chance') chance(fen, row);
+  }
+  // Focus on missed chances: before your move, is there something to win?
+  async function chance(fen, row) {
+    const r = await ref.catch(() => null); if (!r?.pv[0] || !live() || ch.fen() !== fen || side.querySelector('.demo') || !side.contains(row)) return;
+    const c = new Chess(fen), takes = c.moves({ verbose: true }).filter(m => m.captured), win = takes.filter(m => seeSquare(new Chess(fen), m.to) >= 2), real = win.some(m => uciOf(m) === r.pv[0]) || r.score.mate === 1; since++;
+    if (win.length && !real || !shouldAsk({ real, tense: takes.length > 0, since, log })) return;
+    const say = (a, x) => side.replaceChildren(talk(a, x), row);
+    side.replaceChildren(talk('Look first: can you win a piece, or give checkmate, with this move?', null), acts(btn('Yes, I can', () => { asked(real); say(real ? 'Correct' : 'Not this time', real ? 'Now play it.' : 'Nothing is free here. Play a good, safe move.'); }), btn('No, I can not', () => { asked(!real); say(real ? 'Look again' : 'Correct', real ? 'There is something here. Can you find it?' : 'Nothing is free here. Play a good, safe move.'); })));
+  }
+  // Focus on danger: before the move counts, look at it from the other side. x: what is wrong with the move, or null.
+  function check(u, san, x, explain) {
+    tools(talk(`Before you play ${san}`, 'Look at their checks and captures. Can they win something after this move?'), acts(btn('Yes, they can', once(() => {
+      asked(!!x); if (x) return explain('Correct, it is not safe');
+      tools(talk(`${san} is safe`, "They can't win anything after it. It is good that you checked."), acts(btn('Continue', once(() => commit(u)), 'main')));
+    })), btn('No, it is safe', once(() => { asked(!x); if (x) return explain('Look again. It is not safe'); tools(talk('Correct', `${san} is safe.`, { tone: 'good' })); setTimeout(() => live() && commit(u), 800); }))));
   }
   async function moved(fen, u) {
     const next = after(fen, u); b.set(next, { last: sq2(u) });
@@ -86,7 +135,15 @@ export async function playFrom(ctx, game) {
           const ev = Object.assign(x.ev, { ply: P.moves.length }); P.events.push(ev); if (x.clear) flash(b.el, 'bad');
           // Without a clear reason he does not interrupt; the move is kept for the look back after the game.
           if (x.tab.cap === MISSED[ev.pattern]) x.tab.say += ' Take your move back and try to find it.';
-          if (x.clear) return tools(demo(b, { tabs: [x.tab] }, { live: true, explore: { fen, best: ev.best, engine: () => eng }, lead: MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern] ? x.tab.cap : `Wait. ${x.tab.label}?`, buttons: [btn('Keep my move', once(() => commit(u))), btn('↻ Take back', once(() => { ev.back = true; save(); yourTurn(); }), 'main')] }));
+          const missed = MISSED[ev.pattern] && x.tab.cap === MISSED[ev.pattern], explain = lead => tools(demo(b, { tabs: [x.tab] }, { live: true, explore: { fen, best: ev.best, engine: () => eng }, lead, buttons: [btn('Keep my move', once(() => commit(u))), btn('↻ Take back', once(() => { ev.back = true; save(); yourTurn(); }), 'main')] }));
+          if (x.clear && x.tab.said && !missed && P.ask !== false && kind === 'danger' && P.moves.length >= 4 && shouldAsk({ real: true, since, log })) return check(u, x.tab.label, x, explain);
+          if (x.clear) { since++; return explain(missed ? x.tab.cap : `Wait. ${x.tab.label}?`); }
+        }
+        since++;
+        // Only clearly fine moves are asked about, so "it is safe" is never half true.
+        if (!x && loss < 5 && P.ask !== false && kind === 'danger' && P.moves.length >= 4) {
+          const n = new Chess(next), tense = n.moves({ verbose: true }).some(m => m.captured || /[+#]/.test(m.san));
+          if (shouldAsk({ real: false, tense, since, log })) return check(u, play(new Chess(fen), u).san, null);
         }
       } catch { /* engine trouble: just play on without the coach */ }
       if (!live()) return;
