@@ -3,13 +3,13 @@ import { Chess } from '../vendor/chess.js';
 import { winPct, uciOf, play, seeSquare, gainOf, flipTurn, cleanPgn, VAL, NAME } from './core.js';
 import { deeds } from './quiet.js';
 
-export const VERSION = 3, LOOK = 40000, DEEP = 90000;        // raise when the rules below change, so games are marked again
+export const VERSION = 4, LOOK = 40000, DEEP = 90000;        // raise when the rules below change, so games are marked again
 // The names and the cutoffs are the ones most online players know: 2, 5, 10 and 20 points of the chance to win.
 export const MARKS = {
   brilliant: { name: 'Brilliant', sign: '!!', what: 'You gave up a piece, and it was the right idea.' },
   great: { name: 'Great', sign: '!', what: 'The only good move in the position.' },
   tricky: { name: 'Tricky', sign: '!?', what: 'Not the best move, but many players answer it badly.' },
-  best: { name: 'Best', sign: '1', what: 'The first choice of the chess engine.' },
+  best: { name: 'Best', sign: '1', what: 'No other move is better.' },
   excellent: { name: 'Excellent', sign: '✓✓', what: 'Almost as good as the best move.' },
   good: { name: 'Good', sign: '✓', what: 'Not the best move, but it loses very little.' },
   book: { name: 'Book', sign: '≡', what: 'A known opening move.' },
@@ -80,7 +80,8 @@ export async function markMoves(game, moves, at, engine, names = {}, { onProgres
     if (stopped()) return null;
     const m = moves[i], mine = m.color === game.color, a = await at(i), b = await at(i + 1), was = chance(a.score), now = 100 - chance(b.score), u = uciOf(m), first = u === a.pv[0], loss = Math.max(0, was - now); line.push(Math.round(m.color === game.color ? was : 100 - was));
     onProgress?.((i + 1) / moves.length);
-    const e = mine && wrong.get(i), real = e ? 100 - chance(e.reply.score) : now; let k = e ? was - real >= 20 && costs(m, b.pv, real) ? 'blunder' : 'mistake' : mine && wrong.size && loss >= 10 ? 'inaccuracy' : byLoss(loss, first);
+    const e = mine && wrong.get(i), real = e ? 100 - chance(e.reply.score) : now; let k = e ? was - real >= 20 && costs(m, b.pv, real) ? 'blunder' : 'mistake' : mine && wrong.size && loss >= 10 ? 'inaccuracy' : byLoss(loss, first || loss < 2 && flat(a.score) + flat(b.score) <= 0);      // two moves can be equally good: then both are the best move
+
     if (k === 'blunder' && !e && loss < 60 && !costs(m, b.pv, now)) k = 'mistake';
     // A miss: they had just gone wrong, and this move gives the present back without making things worse than before.
     if ((k === 'mistake' || k === 'blunder') && slip !== null && (real >= slip - 5 && real >= 30 || gave >= 20)) k = 'miss';

@@ -302,6 +302,11 @@ test('marks: a big drop is a blunder only if it also loses pieces or the game', 
   const run = async pv => KINDS[parseInt((await markMoves({ color: 'w' }, mv, async i => [{ score: { cp: 250 }, pv: ['d2d1'] }, { score: { cp: 250 }, pv }][i], eng, {}, {})).k, 36)];
   assert.equal(await run(['d1d2']), 'blunder'); assert.equal(await run(['h2h3']), 'mistake');
 });
+test('marks: a move as good as the first choice is also the best move', async () => {
+  const c = new Chess(); c.move('d4'); const mv = c.history({ verbose: true }), eng = { moves: async () => [], eval: async () => ({ score: { cp: 0 }, pv: [] }) };
+  const run = async after => KINDS[parseInt((await markMoves({ color: 'w' }, mv, async i => [{ score: { cp: 30 }, pv: ['e2e4'] }, { score: { cp: after }, pv: ['d7d5'] }][i], eng, {}, {})).k, 36)];
+  assert.equal(await run(-30), 'best'); assert.equal(await run(-20), 'excellent');
+});
 test('marks: letting a checkmate go is a miss, and a big step down in a lost game is a mistake', async () => {
   const c = new Chess('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1'); c.move('h3'); c.move('h6'); const mv = c.history({ verbose: true }), eng = { moves: async () => [], eval: async () => ({ score: { cp: 0 }, pv: [] }) };
   const run = async at => (await markMoves({ color: 'w' }, mv, async i => at[i], eng, {}, {})).k.split('').map(x => KINDS[parseInt(x, 36)]);

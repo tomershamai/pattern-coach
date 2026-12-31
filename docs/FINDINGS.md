@@ -83,3 +83,6 @@ A third public project on GitHub keeps nine real review summaries as test data (
 - Three results do not fit: opponents rated 363 to 380 who lost got only 100 with accuracies of 65 to 80. With them, the new formula is 147 off and the old one 141.
 - With our own accuracy no formula was clearly better, so those games keep the old one. One accuracy point is worth about 32 rating points, and our accuracy is 4 to 5 points off.
 - Chess.com publishes the accuracy of games that were reviewed there. The app now shows that number and uses it.
+
+## 10. Equally good moves (version 38)
+- When a move keeps the score but is not the engine's first choice, it is now also Best (before: Excellent). Same mark on 2,107 moves: 62.5% to 63.4%. Count differences on six own games: 163 to 127 of 420. In a long game with many equally good moves: Best 37 to 53 (theirs 53), Excellent 34 to 18 (theirs 8).

@@ -26,6 +26,17 @@ const words = (t, res, w) => {
   return [res === 'win' ? 'You won, and you can still learn from it' : 'Let’s find the better moves', `There ${w === 1 ? 'is one moment' : `are ${w} moments`} where you had a better move. Can you find ${w === 1 ? 'it' : 'them'}?`];
 };
 
+// The game plays on the board while it is checked: the board follows the move that the engine looks at, never faster than you can see.
+function playing(g) {
+  const c = new Chess(); try { c.loadPgn(cleanPgn(g.pgn)); } catch { return { els: [], to: () => {} }; }
+  const mv = c.history({ verbose: true }); if (!mv.length) return { els: [], to: () => {} };
+  const b = board(mv[0].before, { color: g.color, label: 'Your game, move by move' }), cap = h('p', { class: 'meta num' }, 'Start'); let k = 0, goal = 0, t = 0;
+  const step = () => {
+    t = 0; if (k >= goal || k && !b.el.isConnected) return; const m = mv[k++]; b.set(m.after, { last: [m.from, m.to] }); cap.textContent = `${Math.floor((k - 1) / 2) + 1}${m.color === 'w' ? '.' : '...'} ${m.san}`;
+    t = setTimeout(step, goal - k > 6 ? 260 : 420);
+  };
+  return { els: [h('div', { class: 'film' }, b.el, cap)], to: x => { goal = Math.max(goal, Math.min(mv.length, Math.round(x * mv.length))); if (!t) step(); } };
+}
 // o: { back, label, marks: async progress => marks, ask: shows one mistake as a puzzle }
 export function reviewGame(g, o) {
   const top = () => h('div', { class: 'top' }, h('button', { class: 'link', onclick: o.back }, o.label), h('span', { class: 'mid' }, g.opponent, g.oppRating ? h('small', { class: 'quiet' }, ` ${g.oppRating}`) : null), g.result ? h('span', { class: 'res ' + g.result }, { win: 'You won', loss: 'You lost', draw: 'Draw' }[g.result]) : null);
@@ -67,8 +78,8 @@ export function reviewGame(g, o) {
   };
   show(page);
   if (g.marks?.v === VERSION) return paint();
-  const bar = h('progress', { max: 1, value: 0, 'aria-label': 'Reviewing the game' });
-  body.replaceChildren(talk('Let me look at every move', 'This takes a few seconds, only the first time.'), bar);
-  o.marks(x => { bar.value = x; }, () => !page.isConnected).then(m => { if (!page.isConnected || !m) return; g.marks = m; paint(); }).catch(() => { if (page.isConnected) body.replaceChildren(h('div', { class: 'err' }, 'The review did not work. Try again.'), h('button', { class: 'main', onclick: again }, 'Try again')); });
+  const bar = h('progress', { max: 1, value: 0, 'aria-label': 'Reviewing the game' }), film = playing(g);
+  body.replaceChildren(talk('Let me look at every move', 'You can watch your game while I check it. This is only needed the first time.'), ...film.els, bar);
+  o.marks(x => { bar.value = x; film.to(x); }, () => !page.isConnected).then(m => { if (!page.isConnected || !m) return; g.marks = m; paint(); }).catch(() => { if (page.isConnected) body.replaceChildren(h('div', { class: 'err' }, 'The review did not work. Try again.'), h('button', { class: 'main', onclick: again }, 'Try again')); });
 }
 
