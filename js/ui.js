@@ -33,7 +33,7 @@ const GLYPH = {
   train: '<path d="M7 7.500v9M3.500 9.500v5M17 7.500v9M20.500 9.500v5M7 12h10"/>',
   openings: '<path d="M12 6.500C9.500 4.800 6.500 4.500 3 5v13c3.500-.5 6.500-.2 9 1.500 2.500-1.700 5.500-2 9-1.500V5c-3.500-.5-6.500-.2-9 1.500zM12 6.500v13"/>',
   play: '<circle cx="12" cy="6.500" r="3.200"/><path d="M8.500 11h7M10.200 11c0 3-1 5-3 7h9.600c-2-2-3-4-3-7M6 21h12"/>',
-  games: '<path d="M4 6h1.500M4 12h1.500M4 18h1.500M9.500 6H20M9.500 12H20M9.500 18H20"/>',
+  games: '<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c.6-4.200 3.500-6.500 7.500-6.500s6.900 2.300 7.500 6.500"/>',
   settings: '<path d="M4 7h9m5 0h2M4 17h3m5 0h8"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="9.500" cy="17" r="2.500"/>',
 };
 export const glyph = (k, size = 24) => { const s = h('span', { class: 'glyph', 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round">${GLYPH[k]}</svg>`; return s; };

@@ -4,6 +4,7 @@ import { Chess } from '../vendor/chess.js';
 export const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 export const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 export const RULES_VERSION = 2; // raise when classify() changes, so saved games are re-sorted
+export const NODES = 25000;     // how long the engine looks at each position of a game
 export const COSTLY = 10; // win-chance points lost before a move counts as costly
 
 export const PATTERNS = {

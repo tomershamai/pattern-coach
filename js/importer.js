@@ -12,6 +12,11 @@ async function getJson(url) {
   }
 }
 
+// Name and picture for the Profile page. Nice to have, so a problem is not an error.
+export async function fetchPlayer(user) {
+  try { const r = await fetch(API + encodeURIComponent(user.toLowerCase())); if (!r.ok) return null; const j = await r.json(); return { name: j.name || '', avatar: /^https:\/\//.test(j.avatar || '') ? j.avatar : '' }; } catch { return null; }
+}
+
 export function fromApi(g, user) {
   const u = user.toLowerCase(), color = g.white.username.toLowerCase() === u ? 'w' : 'b';
   const me = color === 'w' ? g.white : g.black, opp = color === 'w' ? g.black : g.white;

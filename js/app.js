@@ -15,6 +15,8 @@ import { analyseGame } from './analyse.js';
 import { advance, chooseFocus, rebase, progress, queue, ranking, speedInsight, analysed, RULES } from './focus.js';
 import { fetchGames, parsePgnFile } from './importer.js';
 import { Store } from './store.js';
+import { countGame, POOL, VERSION as SKILLS_VERSION } from './skills.js';
+import { profileHome } from './profile.js';
 import { loadLibrary, buildSession, grade, fetchLichess, trainable } from './puzzles.js';
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav');
@@ -52,7 +54,7 @@ async function analysePending() {
     let g; while ((g = pending()[0]) && !S.job.stop) {
       try {
         const a = await analyseGame(g, engine(), { cancelled: () => S.job.stop, onProgress: p => { S.job.part = p; paintBar(); } });
-        if (!a) break; g.analysis = a;
+        if (!a) break; const { skills, ...rest } = a; g.analysis = rest; g.skills = skills;
       } catch (e) { if (_engine?.dead) throw e; g.failed = true; }
       await store.put('games', g); done++; Object.assign(S.job, { done, part: 0, total: Math.max(total, done + pending().length) }); refresh();
     }
@@ -63,11 +65,25 @@ async function analysePending() {
 async function settle() {
   const r = advance(S.focus, scoped()); S.focus = r.state;
   if (r.news.some(n => n.type !== 'focus')) { S.news = r.news; await S.store.set('news', r.news); }
-  await S.store.set('focus', S.focus);
+  await S.store.set('focus', S.focus); compareGames();
+}
+// Quietly, one game at a time: your opponents' moves in the games you already have, for the Profile page.
+let comparing = null;
+async function compareGames() {
+  const store = S.store; if (!store || comparing === store) return; comparing = store;
+  const off = () => S.store !== store || !!S.job, next = () => scoped().filter(g => g.pgn && !g.uncountable).sort((a, b) => b.endTime - a.endTime).slice(0, POOL).find(g => g.skills?.v !== SKILLS_VERSION);
+  try {
+    let g; while (!off() && (g = next())) {
+      if (document.hidden) { await new Promise(r => document.addEventListener('visibilitychange', r, { once: true })); continue; }
+      try { g.skills = await countGame(g, engine(), off); } catch (e) { if (off() || _engine?.dead) break; g.uncountable = true; }
+      if (S.store !== store || !S.games.includes(g)) break;
+      await store.put('games', g); ctx.onCompare?.();
+    }
+  } finally { if (comparing === store) comparing = null; ctx.onCompare?.(); }
 }
 
 // ---------- navigation ----------
-const VIEWS = { home: ['Focus', home], train: ['Train', trainHome], openings: ['Openings', () => openingsHome(ctx)], play: ['Play', () => playHome(ctx)], games: ['Games', gamesView] };
+const VIEWS = { home: ['Focus', home], train: ['Train', trainHome], openings: ['Openings', () => openingsHome(ctx)], play: ['Play', () => playHome(ctx)], games: ['Profile', gamesView] };
 // ---------- the plan of the day ----------
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const plan = () => (S.today?.day === today() ? S.today : (S.today = { day: today(), train: 0, opening: 0, game: 0 }));
@@ -86,7 +102,7 @@ function dayCard(pattern) {
   return box;
 }
 // What the other screens need from here.
-const ctx = { did, focus: () => S.focus.focus?.pattern, S, engine, go: (...a) => go(...a), setView: v => { S.view = v; drawNav(); }, scoped, analysed, review: (...a) => gameView(...a), playFrom: o => { leavePlay(); S.view = 'play'; drawNav(); playFrom(ctx, o); } };
+const ctx = { did, comparing: () => !!comparing, train: p => { S.view = 'train'; drawNav(); startSession(p); scrollTo(0, 0); }, older: async () => { S.set.target += 30; await S.store.set('settings', S.set); go('home'); await sync(); }, focus: () => S.focus.focus?.pattern, S, engine, go: (...a) => go(...a), setView: v => { S.view = v; drawNav(); }, scoped, analysed, review: (...a) => gameView(...a), playFrom: o => { leavePlay(); S.view = 'play'; drawNav(); playFrom(ctx, o); } };
 let enterT; function enter() { if (!moving()) return; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => main.classList.remove('enter'), 700); }
 // Settings open over the page you are on, so nothing is lost.
 const panel = h('dialog', { id: 'panel', 'aria-label': 'Settings' }); document.body.append(panel);
@@ -192,14 +208,10 @@ function patternView(p) {
 }
 
 // ---------- games ----------
-function gamesView() {
-  const gs = scoped().sort((a, b) => b.endTime - a.endTime).filter(g => g.analysis);
-  show(h('div', { class: 'narrow' }, h('h1', {}, 'Your games'), !gs.length ? h('p', { class: 'quiet' }, 'Checked games appear here. Start from the Focus tab.') : h('ul', { class: 'list' }, gs.map(g => { const n = g.analysis.events.length; return h('li', {}, h('button', { class: 'item op game', onclick: () => gameView(g) }, pawn(g.color), h('span', { class: 'who' }, h('strong', {}, g.opponent, g.oppRating ? h('small', {}, g.oppRating) : null), h('span', {}, `${date(g.endTime)}, ${g.timeClass}`)), h('span', { class: 'r' }, h('span', { class: 'res ' + g.result }, { win: 'Won', loss: 'Lost', draw: 'Draw' }[g.result]), h('span', { class: 'cost-n' }, n ? plural(n, 'big mistake') : 'No big mistakes')))); })),
-    gs.length && !S.job ? h('p', { style: 'margin-top:18px' }, h('button', { onclick: async () => { S.set.target += 30; await S.store.set('settings', S.set); go('home'); await sync(); } }, 'Check 30 older games')) : null));
-}
+function gamesView() { show(profileHome(ctx)); compareGames(); }
 function gameView(g, i = 0) {
   ctx.redraw = null;
-  const ev = g.analysis.events, back = h('button', { class: 'link', onclick: g.back || gamesView }, g.back ? 'Back' : 'All games');
+  const ev = g.analysis.events, back = h('button', { class: 'link', onclick: g.back || gamesView }, g.back ? 'Back' : 'Profile');
   if (!ev.length) return show(back, h('h1', {}, `Against ${g.opponent}`), talk('Well played', 'I found no big mistakes in this game.', { tone: 'good' }));
   const text = h('div', { class: 'under' }), top = h('div', { class: 'top' }), b = board(ev[i].fen, { color: g.color }); let k = i;
   const plain = b.set; const paint = () => {

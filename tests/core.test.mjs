@@ -199,3 +199,25 @@ test('bot games: questions fade as checking gets better, and do not give the ans
   assert.equal(askKind('walked_into_tactic'), 'danger'); assert.equal(askKind('missed_capture'), 'chance');
 });
 test('puzzles: every position knows the move played before it', () => { for (const q of JSON.parse(fs.readFileSync(new URL('../data/puzzles.json', import.meta.url)))) { assert.equal(q.last?.length, 2, q.id); const c = new Chess(q.fen), p = c.get(q.last[1]); assert.ok(p && p.color !== c.turn(), q.id); const ep = q.fen.split(' ')[3]; if (ep !== '-') assert.equal(q.last[1][0], ep[0], q.id); } });
+
+// ---------- skills ----------
+import { count, profile, periods, extremes, SKILLS, VERSION as SKV } from '../js/skills.js';
+const tally = (me, op) => ({ skills: { v: SKV, me, op }, endTime: 1 });
+test('skills: a clear difference is named, a small one is not', () => {
+  const p = profile([tally({ defence: [140, 200], attack: [82, 100] }, { defence: [180, 200], attack: [84, 100] })]);
+  assert.equal(p.defence.level, -2); assert.ok(p.defence.score < 30); assert.equal(p.attack.level, 0); assert.ok(Math.abs(p.attack.score - 50) < 6);
+  assert.equal(p.endgame.level, null); assert.equal(p.endgame.score, 50); assert.equal(extremes(p).worst, 'defence');
+});
+test('skills: few examples pull the score to the middle', () => {
+  const few = profile([tally({ safe: [12, 16] }, { safe: [16, 16] })]).safe, many = profile([tally({ safe: [750, 1000] }, { safe: [990, 1000] })]).safe; assert.ok(few.score > many.score); assert.equal(many.score, 5);
+});
+test('skills: the older chart needs 90 games, the first one 10', () => {
+  const g = n => Array.from({ length: n }, (_, i) => ({ ...tally({ safe: [9, 10] }, { safe: [9, 10] }), endTime: i })); assert.equal(periods(g(9)).now, null); assert.ok(periods(g(10)).now); assert.equal(periods(g(89)).before, null); assert.ok(periods(g(90)).before);
+});
+test('skills: both players are counted, and a won position must be won', async () => {
+  const c = new Chess(); for (const m of ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#']) c.move(m); const mv = c.history({ verbose: true });
+  const score = [30, -30, 0, 0, 0, 0].map(cp => ({ score: { cp }, pv: ['a2a3'] })); score[6] = { score: { mate: 1 }, pv: ['h5f7'] }; score[7] = { score: { mate: -.5 }, pv: [] };
+  const t = await count({ color: 'w', result: 'win' }, mv, async i => score[i]);
+  assert.deepEqual(t.me.finish, [1, 1]); assert.equal(t.op.finish, undefined); assert.deepEqual(t.me.attack, [1, 1]); assert.deepEqual(t.op.opening, [2, 3]);
+  const l = await count({ color: 'w', result: 'loss' }, mv, async i => score[i]); assert.deepEqual(l.me.finish, [0, 1]);
+});

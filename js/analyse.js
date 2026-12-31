@@ -1,8 +1,10 @@
 // Runs one game through the engine and returns its costly moves.
 import { Chess } from '../vendor/chess.js';
-import { winPct, classify, uciOf, play, COSTLY } from './core.js';
+import { winPct, classify, uciOf, play, COSTLY, NODES } from './core.js';
+import { count } from './skills.js';
 
-export const NODES = 25000, VERIFY = 100000;
+export { NODES };
+export const VERIFY = 100000;
 
 export function parseClock(s) { const p = s.split(':').map(Number); return p.reduce((a, b) => a * 60 + b, 0); }
 
@@ -46,5 +48,5 @@ export async function analyseGame(game, engine, { onProgress, cancelled } = {}) 
     }
     onProgress?.((i + 1) / moves.length);
   }
-  return { events, stats, good };
+  return { events, stats, good, skills: await count(game, moves, at) };
 }
