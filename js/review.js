@@ -2,7 +2,7 @@
 import { Chess } from '../vendor/chess.js';
 import { cleanPgn } from './core.js';
 import { h, show, showFit, board, talk, acts, demo, fromEvent, plural, cheer, moving } from './ui.js';
-import { toLichess } from './practice.js';
+import { fromLichess } from './practice.js';
 import { MARKS, KINDS, VERSION, kindOf, tally, praise, playedLike } from './marks.js';
 import { replay } from './replay.js';
 
@@ -16,9 +16,11 @@ function graph(line, dots, open) {
   b.innerHTML = `<svg viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="M0 80L${line.map((v, i) => `${X(i)} ${Y(v)}`).join('L')}L300 80z"/><path class="mid" d="M0 40H300"/><path class="ln" d="M${line.map((v, i) => `${X(i)} ${Y(v)}`).join('L')}"/></svg>${dots.map(([i, k]) => `<i class="dot mk-${k}" style="left:${100 * i / n}%;top:${100 - line[i]}%"></i>`).join('')}`;
   return b;
 }
-const words = (t, res) => {
-  const g = t.brilliant[0], s = t.great[0], w = t.blunder[0] + t.mistake[0] + t.miss[0];
+// w: how many moments come as a puzzle, so the sentence and the puzzles always agree.
+const words = (t, res, w) => {
+  const g = t.brilliant[0], s = t.great[0], bad = t.blunder[0] + t.mistake[0] + t.miss[0];
   if (g) return [`You played ${g === 1 ? 'a brilliant move' : `${g} brilliant moves`}!`, 'You gave up a piece, and it was the right idea. I will show it to you.'];
+  if (!w && bad) return ['Almost a clean game', 'The table shows where you lost a little. Nothing here is big enough for a lesson.'];
   if (!w) return ['A clean game', res === 'loss' ? 'You made no big mistakes. Your opponent played well.' : 'You made no big mistakes. Well played.'];
   if (s) return [`You found ${s === 1 ? 'a great move' : `${s} great moves`}`, `There ${w === 1 ? 'is also one moment' : `are also ${w} moments`} where you can do better. Let's look.`];
   return [res === 'win' ? 'You won, and you can still learn from it' : 'Let’s find the better moves', `There ${w === 1 ? 'is one moment' : `are ${w} moments`} where you had a better move. Can you find ${w === 1 ? 'it' : 'them'}?`];
@@ -52,7 +54,7 @@ export function reviewGame(g, o) {
   }
   const body = h('div', { class: 'rv' }), page = h('div', { class: 'narrow review' }, top(), body);
   const paint = () => {
-    const m = g.marks, t = tally(m, g.color), L = moments(), [a, b] = words(t, g.result), n = L.length, sc = /lichess/.test(g.url || '') ? r => r : toLichess, like = [playedLike(m.acc[0], g.rating, g.result, sc), playedLike(m.acc[1], g.oppRating, { win: 'loss', loss: 'win' }[g.result] || g.result, sc)];
+    const m = g.marks, t = tally(m, g.color), L = moments(), [a, b] = words(t, g.result, L.filter(x => x.e).length), n = L.length, sc = /lichess/.test(g.url || '') ? fromLichess : r => r, like = [playedLike(m.acc[0], g.rating, g.result, sc), playedLike(m.acc[1], g.oppRating, { win: 'loss', loss: 'win' }[g.result] || g.result, sc)];
     body.replaceChildren(talk(a, b, { tone: t.brilliant[0] || !L.some(x => x.e) ? 'good' : '' }),
       n ? h('button', { class: 'main wide', onclick: () => walk(L, null) }, `Go through ${n === 1 ? 'the key moment' : `the ${n} key moments`}`) : '', h('button', { class: 'wide', onclick: () => whole(0) }, 'See the whole game'),
       h('h2', {}, 'Your chance to win'), graph(m.line, L.map(x => [x.ply + 1, x.t ? x.t.k : kind(x.e)]), whole),

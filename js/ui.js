@@ -20,7 +20,8 @@ export function h(tag, props = {}, ...kids) {
 // On unless the device asks for less; the switch in Settings wins over both.
 export const moving = () => document.documentElement.dataset.motion !== 'off';
 // 'on' is lively, 'calm' keeps the slides and fades only, 'off' is still.
-export const setMotion = v => { document.documentElement.dataset.motion = (v ?? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on')); };
+export const fewer = () => matchMedia('(prefers-reduced-motion: reduce)').matches;      // the device asks every app for fewer animations
+export const setMotion = v => { document.documentElement.dataset.motion = (v ?? (fewer() ? 'off' : 'on')); };
 setMotion();
 export const flash = (el, kind) => { if (!moving() || !el) return; el.classList.remove('f-good', 'f-bad'); void el.offsetWidth; el.classList.add('f-' + kind); setTimeout(() => el.classList.remove('f-' + kind), 900); };
 // A small burst of board squares, for a set well done or a mate.

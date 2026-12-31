@@ -270,7 +270,7 @@ test('marks: cutoffs, sacrifices and counting', () => {
   const d = new Chess('6k1/5ppp/8/8/8/3B4/5PPP/6K1 w - - 0 1'), m = d.move('Bxh7+'); assert.equal(offered(m).sq, 'h7');
   assert.equal(offered(new Chess().move('Nf3')), null);
   const at = k => KINDS.indexOf(k).toString(36), t = countMarks({ k: at('best') + at('blunder') + at('best') }, 'w'); assert.deepEqual([t.best, t.blunder], [[2, 0], [0, 1]]);
-  assert.ok(accuracy([[0, 0], [2, 0]], [50, 50, 50, 50]) > 99); assert.ok(accuracy([[0, 40], [2, 0]], [50, 10, 10, 10]) < 75); for (const k of KINDS) assert.ok(MARKS[k].sign && MARKS[k].what);
+  assert.ok(accuracy([0, 0]) > 99); assert.ok(accuracy([40, 0]) < 75); assert.ok(accuracy([5, 5, 5]) > accuracy([15, 0, 0]) - 60); assert.equal(accuracy([]), null); for (const k of KINDS) assert.ok(MARKS[k].sign && MARKS[k].what);
 });
 test('habit: only a clear difference from the level is called a habit', () => {
   const g = (n, p) => Array.from({ length: 40 }, (_, i) => ({ endTime: i, analysis: { events: i < n ? [{ pattern: p, loss: 20 }] : [] } }));
@@ -283,9 +283,19 @@ test('second puzzle file: legal, explained, and there is enough for every level'
   for (const r of [1000, 1400, 1800, 2200, 2500]) assert.ok(L.filter(q => !q.calm && Math.abs(q.rating - r) < 200).length > 300, String(r));
 });
 
-import { playedLike, threat, markMoves } from '../js/marks.js';
+import { playedLike, threat, markMoves, chance } from '../js/marks.js';
+import { fromLichess as toChesscom } from '../js/practice.js';
 test('played like: better accuracy and a win give more, and it never goes below 100', () => {
   assert.ok(playedLike(90, 400, 'win') > playedLike(70, 400, 'win')); assert.ok(playedLike(70, 400, 'win') > playedLike(70, 400, 'loss')); assert.equal(playedLike(20, 400, 'loss'), 100); assert.equal(playedLike(80, null, 'win'), null); assert.equal(playedLike(null, 400, 'win'), null);
+});
+test('chance: always rises with the score, is even at 0, and the two rating scales fit together', () => {
+  let last = -1; for (let cp = -3000; cp <= 3000; cp += 25) { const v = chance({ cp }); assert.ok(v >= last, String(cp)); assert.ok(Math.abs(v + chance({ cp: -cp }) - 100) < 1e-9); last = v; }
+  assert.equal(chance({ cp: 0 }), 50); assert.equal(chance({ mate: 2 }), 100); assert.equal(chance({ mate: 0 }), 0); for (const r of [400, 800, 1000, 1200, 1700, 2300]) assert.ok(Math.abs(toChesscom(toLichess(r)) - r) <= 1, String(r));
+});
+test('marks: a big drop is a blunder only if it also loses pieces or the game', async () => {
+  const c = new Chess('6k1/5ppp/8/8/8/8/3r1PPP/3Q2K1 b - - 0 1'); c.move('h6'); const mv = c.history({ verbose: true }), eng = { moves: async () => [], eval: async () => ({ score: { cp: 0 }, pv: [] }) };
+  const run = async pv => KINDS[parseInt((await markMoves({ color: 'w' }, mv, async i => [{ score: { cp: 250 }, pv: ['d2d1'] }, { score: { cp: 250 }, pv }][i], eng, {}, {})).k, 36)];
+  assert.equal(await run(['d1d2']), 'blunder'); assert.equal(await run(['h2h3']), 'mistake');
 });
 test('marks: letting a checkmate go is a miss, and a big step down in a lost game is a mistake', async () => {
   const c = new Chess('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1'); c.move('h3'); c.move('h6'); const mv = c.history({ verbose: true }), eng = { moves: async () => [], eval: async () => ({ score: { cp: 0 }, pv: [] }) };

@@ -55,3 +55,23 @@ Big mistakes per 100 moves when playing itself: Swipe 7.6, Madame Quill 3.1, Gra
 - "Played like": rating, accuracy and result (200 points for a win: average difference 70 on ten known ratings, all from players around 400). In 186 games from every level, accuracy and rating were only weakly linked (r = 0.26), so it is shown as a rough guess.
 - Each engine question for a mark starts with an empty memory: same game, same marks, also while other work is running (4 of 4 games).
 - Chess.com's API guidance: do not copy their mark icons, feature names, board colours or design, and say that the app is not affiliated. So the judging is close to theirs, the look and the names of the screens are our own.
+
+## 8. Marks compared with 30 more reviews, move by move (version 36)
+Two public projects on GitHub saved real reviews as test data: the mark of every move in 30 games (2,107 moves, 29 games between players rated 270 to 930, one around 2400), and the accuracy of 796 players. Only used for measuring: none of their code or data is in the app.
+
+| | Version 35 | Version 36 |
+|---|---|---|
+| Same mark, 2,107 moves | 57.8% | 62.5% |
+| Mark counts, difference in total | 794 | 714 |
+| Accuracy, 30 players | 6.4 points off | 4.9 |
+| Played like, 20 known ratings | 137 off | 122 |
+| of these, the ten from section 7 | 70 | 110 |
+| of these, the ten others | 205 | 135 |
+
+- With their engine scores, their published cutoffs explain about 80% of the ordinary marks. With our scores: 55%. So the engine is the main difference. They score a clear advantage 1.3 to 1.7 times higher. Moving our scores to that scale helped most (58% to 64% of ordinary marks on games left out).
+- A big drop is a Blunder only if it also loses pieces or the game; otherwise it is a Mistake.
+- A longer look at every position (90,000 instead of 40,000 nodes) gave 1.8 points more. 150,000 gave only 0.7 more.
+- Other limits for Miss and Great were tried (19 changes): none helped.
+- Accuracy: decay 0.09 and power 0.37 from the public study. On its 796 players: 4.3 points off, our old way 7.5.
+- Played like: the result counts less for stronger players. On 26 ratings with the real accuracy, games left out: 135 off (old: 188). Three opponents got only 100 there with an accuracy of 65 to 80; no simple rule explains that.
+- Still different: Best and Excellent are mixed up most (270 of 790 differences), because two engines often like different moves. Players between 950 and 2300 are not covered for single marks.
