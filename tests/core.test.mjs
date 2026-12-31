@@ -175,3 +175,9 @@ test('themes: readable text, clear squares, and right never looks like wrong', (
     ok('on-green', 'green', 4.5); ok('on-good', 'good', 4.5); ok('good', 'good-wash', 4.5); ok('red', 'red-wash', 4.5); ok('green', 'green-wash', 4.5); ok('sq-light', 'sq-dark', 1.8); }
   assert.equal(new Set(THEMES.map(t => t.id)).size, THEMES.length); assert.equal(THEMES.length, 10); assert.equal(PIECES.length, 10);
 });
+test('practice: opponents castle about as often as people do', () => {
+  const net = parseNet(new Uint8Array(fs.readFileSync(new URL('../data/human-1300.bin', import.meta.url)))), p = (line, san) => { const c = new Chess(), h = line.split(' ').map(s => { const m = c.move(s); return m.from + m.to; }); return guess(net, h).find(x => x.san === san).p; };
+  assert.ok(p('e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6', 'O-O') > .2); assert.ok(p('e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3', 'O-O') > .1);
+});
+import { branches, shared } from '../js/openings.js';
+test('openings: the tree holds every line once, and neighbours share the most', () => { for (const c of COURSES) { const { order, root } = branches(c); assert.deepEqual([...order].sort((a, b) => a - b), c.lines.map((_, i) => i), c.id); assert.ok(root.kids.length > 1, c.id); for (let i = 0; i < c.lines.length; i++) for (let j = 0; j < i; j++) { const n = shared(c, i, j); assert.ok(n < c.lines[i].moves.split(' ').length && n < c.lines[j].moves.split(' ').length, c.id + ' one line contains another'); } } });

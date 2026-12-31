@@ -86,6 +86,7 @@ function slot(u, me) {                                                          
 // [{ uci, san, p }] most likely first.
 export function guess(net, moves) {
   const { x, c, me } = encode(moves), y = run(net, x), legal = c.moves({ verbose: true }).filter(m => !m.promotion || m.promotion === 'q');
-  const s = legal.map(m => y[slot(m.from + m.to, me)]), top = Math.max(...s), e = s.map(v => Math.exp(v - top)), sum = e.reduce((a, b) => a + b, 0);
+  const goes = m => m.flags.includes('k') ? 'h' + m.to[1] : m.flags.includes('q') ? 'a' + m.to[1] : m.to;   // the network writes castling as the king going to its rook's square
+  const s = legal.map(m => y[slot(m.from + goes(m), me)]), top = Math.max(...s), e = s.map(v => Math.exp(v - top)), sum = e.reduce((a, b) => a + b, 0);
   return legal.map((m, i) => ({ uci: m.from + m.to + (m.promotion || ''), san: m.san, p: e[i] / sum })).sort((a, b) => b.p - a.p);
 }
