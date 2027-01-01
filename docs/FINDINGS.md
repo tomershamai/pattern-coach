@@ -113,3 +113,22 @@ No version is clearly theirs. Even the largest one with four times the work gain
 - Between 930 and 2300 we still have no marked game, so the curve is a straight line there.
 - A forum user wrote that the opponent's rating changes the Game Rating strongly. On our 36 known ratings that made the formula worse (143 to 161 off or more). Not used.
 - Reddit is blocked for us.
+
+## 14. A large outside dataset (version 40)
+A public research project (AGPL) holds reviews of 1,005 games of strong players: the mark, the engine score and the best move of Chess.com for 77,700 moves. Another has 16 new games at 400 to 830. Only used for measuring. Tuned on 100 + 16 games and our older 30; then tested on 100 strong games that neither version had seen (7,874 moves):
+
+| | Version 39 | Version 40 |
+|---|---|---|
+| Same mark | 58.6% | 62.5% |
+| Same or the neighbouring mark | 78.2% | 81.9% |
+| Brilliant found (of 131) / wrong | 18 / 5 | 73 / 27 |
+| Great found (of 373) | 152 | 200 |
+| Book found (of 665) | 379 | 663 |
+| Count differences | 2884 | 2478 |
+
+- Honest numbers for fresh games are lower than section 8 (62 to 64%), because those 30 games were also used for tuning. 16 fresh games at 400 to 830: 57.0% before and 56.9% now. Six own games: count differences 129 to 137 of 420.
+- With Chess.com's own scores, the official limits plus a win-draw-loss curve (120, 70 to 85; scale 1.1 for strong players, about 3 for beginners) explain 88 to 93% of the ordinary marks.
+- In uneven games the average rating of both players fits best (87%; own rating 80 to 85%; 213 moves).
+- Book ends where the opening link in the game says. Links without moves keep our own list.
+- Brilliant: from one point for the moved piece, two for another piece; no longer excluded when another move also wins (only from 9 pawns up).
+- Another project that studied the same data found that Chess.com changes about 10% of its own marks when it reviews a game again, and reaches 68.7% with many extra rules.

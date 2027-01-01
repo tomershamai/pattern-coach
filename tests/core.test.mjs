@@ -283,7 +283,7 @@ test('second puzzle file: legal, explained, and there is enough for every level'
   for (const r of [1000, 1400, 1800, 2200, 2500]) assert.ok(L.filter(q => !q.calm && Math.abs(q.rating - r) < 200).length > 300, String(r));
 });
 
-import { playedLike, threat, markMoves, chance, known } from '../js/marks.js';
+import { playedLike, threat, markMoves, chance, known, bookEnd, praise } from '../js/marks.js';
 import { fromLichess as toChesscom } from '../js/practice.js';
 test('played like: better accuracy and a win give more, and it never goes below 100', () => {
   assert.ok(playedLike(90, 400, 'win') > playedLike(70, 400, 'win')); assert.ok(playedLike(70, 400, 'win') > playedLike(70, 400, 'loss')); assert.equal(playedLike(20, 400, 'loss'), 100); assert.equal(playedLike(80, null, 'win'), null); assert.equal(playedLike(null, 400, 'win'), null);
@@ -305,6 +305,15 @@ test('marks: a big drop is a blunder only if it also loses pieces or the game', 
 test('chance: the same advantage is worth more for a stronger player', () => {
   for (const cp of [60, 150, 300, 600]) { let last = 50; for (const r of [300, 400, 700, 800, 1200, 1700, 2200, 2800]) { const v = chance({ cp }, r); assert.ok(v >= last - 1e-6, `${cp} ${r}`); last = v; } }
   assert.ok(chance({ cp: 200 }, 400) < 75); assert.ok(chance({ cp: 200 }, 2400) > 85);
+});
+test('praise: never says "only" about a move that is just as good', () => {
+  const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 4', t = { k: 'brilliant', uci: 'f3f7', alt: 'd2d3', gift: { piece: 'q', sq: 'f7' } };
+  assert.ok(!praise({ ...t, now: 95, next: 99 }, fen).includes('only')); assert.ok(praise({ ...t, now: 95, next: 60 }, fen).includes('only 60%'));
+});
+test('book: the opening link from Chess.com says where the book ends', () => {
+  const u = x => bookEnd(`[ECOUrl "https://www.chess.com/openings/${x}"]`);
+  assert.equal(u('Closed-Sicilian-Defense-Grand-Prix-Attack...5.Bc4-e6-6.d3-Nge7'), 12); assert.equal(u('Scandinavian-Defense-Mieses-Kotrc-Variation-3.Nc3'), 5);
+  assert.equal(u('Nimzowitsch-Defense-Kennedy-Linksspringer-Variation-3...Nce7'), 6); assert.equal(u('Italian-Game'), null); assert.equal(bookEnd(''), null); assert.equal(bookEnd(undefined), null);
 });
 test('marks: a move as good as the first choice is also the best move', async () => {
   const c = new Chess(); c.move('d4'); const mv = c.history({ verbose: true }), eng = { moves: async () => [], eval: async () => ({ score: { cp: 0 }, pv: [] }) };
