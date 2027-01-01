@@ -154,3 +154,10 @@ Checked on games with known marks: our "great" for captures that win something.
 So from 1200 up such a capture is now "best". The exact limit between 1000 and 1500 is not known. Fresh games: same mark 62.5% to 63.4%; great 200 right of 396 to 185 right of 300.
 
 Did not help: a small model of human moves, to guess Best or Great (14,000 moves). Nine other formulas for "Played like" (32 known results, whole games left out): none better. At 1200 to 1500 our formula is about 170 to 220 too low (4 results, 2 games).
+
+## 16. Version 42: a personal plan, and an honest "is it working?" (January 2027)
+
+- Accuracy: on 260 known results (130 games, 650 to 2000) the average difference went from 4.3 to 2.7 points, measured on games left out. Losses under 1.8 points of winning chance are noise of the engine. Six own games: 3.6 to 2.5.
+- The main mistake is the same for most players, also at 200 and at 1900. That is true, not a fault of the sorting. What can differ honestly: a habit that is clearly above the level (at 85% certainty it came back 1.4 to 1.5 times as often as normal in other games; at 75% it did not hold up), the weakest skill, the kind of tactic, and the lesson that fits the rating.
+- A chosen mistake gets rarer by itself. 30 players who never trained, 60 tries: "clearly less often" was said 11 times with the raw number, 3 times after correcting for the choice, and a mistake was called beaten 11 times before and once after.
+- Explanations that name a concrete win, loss or threat: 52 to 61% before, 66 to 75% now (five players, 588 mistakes). Another 21 to 30% only say how much the chance to win changes.

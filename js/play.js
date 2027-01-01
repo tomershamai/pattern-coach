@@ -46,7 +46,7 @@ export function playWon(ctx, { g, e }) {
 }
 async function wonList(ctx) {
   const l = await wonGames(ctx); if (!l.length) return null; const left = l.filter(x => !x.done), box = h('section', {}); let n = 3;
-  const draw = () => box.replaceChildren(h('h2', {}, 'Win the games you were winning'), h('p', { class: 'small quiet' }, `In these games you were winning, but one move changed that. Start again from that moment and win it. You won ${l.length - left.length} of ${l.length} so far.`),
+  const draw = () => box.replaceChildren(h('h2', {}, 'Win the games you were winning'), h('p', { class: 'small quiet' }, `In these games you were winning, but one move changed that. Start again from that moment and win it.${left.length < l.length ? ` You won ${l.length - left.length} of ${l.length} so far.` : ''}`),
     h('ul', { class: 'list' }, left.slice(0, n).map(x => h('li', {}, h('button', { class: 'item withmini', onclick: () => playWon(ctx, x) }, h('span', { class: 'mrow' }, mini(x.e.fen, { color: x.g.color }), h('span', { class: 'who' }, h('strong', {}, `Against ${x.g.opponent}`), h('span', {}, `Move ${Math.floor(x.e.ply / 2) + 1}. You play ${x.g.color === 'w' ? 'White' : 'Black'}.`), h('span', {}, `Your chance to win was ${Math.round(winPct(x.e.best.score))}%.`))))))),
     left.length > n ? h('button', { class: 'link', onclick: () => { n = 99; draw(); } }, `Show all ${left.length}`) : left.length ? '' : h('p', {}, 'You won them all. Well done!'));
   draw(); return box;
@@ -82,7 +82,7 @@ export async function playFrom(ctx, game) {
   const asked = right => { since = 0; stat.n++; if (right) stat.ok++; log = [...log, right].slice(-40); S.store.set('asks', log); };
   let book = null, ref = null; loadBook().then(x => { book = x; title(); }).catch(() => {});
   const openingName = () => { if (!book) return ''; const c = new Chess(); let n = ''; for (const u of P.moves.slice(0, 14)) { play(c, u); n = book.names[epd(c.fen())] || n; } return n.replace(/Defense/g, 'Defence'); };
-  const title = () => { count(); name.classList.toggle('thinks', ch.turn() !== me && !ch.isGameOver()); name.replaceChildren(h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name)), h('span', { class: 'quiet small' }, openingName()), P.moves.length > 1 ? h('button', { class: 'link small', onclick: movesBox }, 'Moves') : null); };
+  const title = () => { count(); name.classList.toggle('thinks', ch.turn() !== me && !ch.isGameOver()); name.replaceChildren(h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name)), h('span', { class: 'quiet small' }, openingName()), P.moves.length > 1 ? h('button', { class: 'link small', onclick: movesBox }, 'Moves') : ''); };
   function movesBox() { const l = ch.history(), d = h('dialog', { class: 'breathe movebox', 'aria-label': 'Moves', onclick: e => { if (e.target === d) d.close(); }, onclose: () => d.remove() }, h('h2', {}, 'Moves'), h('ol', {}, Array.from({ length: Math.ceil(l.length / 2) }, (_, i) => h('li', {}, h('span', {}, l[2 * i]), h('span', {}, l[2 * i + 1] || '')))), h('button', { class: 'main wide', onclick: () => d.close() }, 'Close')); document.body.append(d); d.showModal(); d.querySelector('ol').scrollTop = 1e6; }
   const save = () => S.store.set('play', { bot: bot.id, color: me, coach: P.coach, ask: P.ask, moves: P.moves, events: P.events, base, won: P.won });
   const last = () => P.moves.length ? sq2(P.moves.at(-1)) : undefined;

@@ -4,7 +4,7 @@ import { winPct, uciOf, play, seeSquare, gainOf, flipTurn, cleanPgn, VAL, NAME }
 import { deeds } from './quiet.js';
 import { fromLichess } from './practice.js';
 
-export const VERSION = 7, LOOK = 40000, DEEP = 90000;        // raise when the rules below change, so games are marked again
+export const VERSION = 8, LOOK = 40000, DEEP = 90000;        // raise when the rules below change, so games are marked again
 // The names and the cutoffs are the ones most online players know: 2, 5, 10 and 20 points of the chance to win.
 export const MARKS = {
   brilliant: { name: 'Brilliant', sign: '!!', what: 'You gave up a piece, and it was the right idea.' },
@@ -128,16 +128,16 @@ export async function markMoves(game, moves, at, engine, names = {}, { onProgres
         if (take >= 70) { k = 'brilliant'; if (mine) top.push({ ply: i, k, uci: u, gap: 0, next: Math.round(chance(o.score, w)), gift, take: Math.round(take), score: a.score, now: Math.round(now), pv: [u, ...b.pv].slice(0, 9) }); }
       }
     }
-    acc[mine ? 0 : 1].push(Math.max(0, winPct(a.score) - (100 - winPct(b.score)))); out.push(KINDS.indexOf(k).toString(36));
+    acc[mine ? 0 : 1].push(first ? 0 : Math.max(0, winPct(a.score) - (100 - winPct(b.score)))); out.push(KINDS.indexOf(k).toString(36));
   }
   const end = await at(moves.length), l = chance(end.score, w), turn = new Chess(moves.at(-1).after).turn(); line.push(Math.round(turn === game.color ? l : 100 - l));
   return { v: VERSION, k: out.join(''), line, top, acc: acc.map(accuracy) };
 }
 // One number for a whole game, from the loss of every move. Each move gets 0 to 100 points, and bad moves pull the number down more than good moves lift it.
-// The two settings come from a public study of 796 player-games with known results, rated 200 to 3000. There: 4.3 points off on average (our old way: 7.5).
+// Losses below 1.8 are noise of the engine and cost nothing. The settings were found on 260 known results, rated 650 to 2000: 2.7 points off on games left out (before: 4.3).
 export function accuracy(l) {
-  if (!l.length) return null; const v = l.map(x => Math.max(.01, Math.min(100, 103.1668 * Math.exp(-.09 * x) - 3.1669)) ** .37);
-  return Math.round((v.reduce((a, b) => a + b, 0) / v.length) ** (1 / .37) * 10) / 10;
+  if (!l.length) return null; const v = l.map(x => Math.max(.01, Math.min(100, 103.1668 * Math.exp(-.135 * Math.max(0, x - 1.8)) - 3.1669)) ** .467);
+  return Math.round((v.reduce((a, b) => a + b, 0) / v.length) ** (1 / .467) * 10) / 10;
 }
 // The accuracy Chess.com itself gave this game, [you, opponent]. Only there if somebody reviewed the game on Chess.com.
 export const known = g => { const a = g.theirs; return Array.isArray(a) && a.length === 2 && a.every(x => typeof x === 'number' && x > 0 && x <= 100) ? a : null; };

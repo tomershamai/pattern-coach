@@ -179,7 +179,7 @@ export function fromEvent(ev, { reveal = true } = {}) {
 export async function judge(eng, fen, u, best) {
   best ||= await eng.eval(fen, 100000, true); const f = after(fen, u), mate = new Chess(f).isCheckmate(), reply = await eng.eval(f, 100000, true);
   const loss = winPct(best.score) - 100 + winPct(reply.score), ok = mate || u === best.pv[0] || (best.score.mate > 0 && best.score.mate <= 3 ? reply.score.mate < 0 : loss < 6);
-  if (ok) { const d = fromEvent({ fen, uci: null, reply: null, best: { score: best.score, pv: [u, ...reply.pv] }, pattern: 'drift' }, { reveal: false }), tab = d.tabs[0]; if (mate) tab.cap = 'Checkmate'; else if (tab.cap === 'Best move' && u !== best.pv[0]) tab.cap = 'Also a good move'; return { ok, tab: Object.assign(tab, { cue: d.cue?.[0] === 'Remember' ? null : d.cue }) }; }
+  if (ok) { const d = fromEvent({ fen, uci: null, reply: null, best: { score: best.score, pv: [u, ...reply.pv] }, pattern: 'drift' }, { reveal: false }), tab = d.tabs[0]; if (!mate && !tab.said) Object.assign(tab, { said: true, say: `After ${tab.label}, your chance to win is about ${Math.round(100 - winPct(reply.score))}%.${u !== best.pv[0] ? ` That is as good as the best move, or almost.` : ''}` }); if (mate) tab.cap = 'Checkmate'; else if (tab.cap === 'Best move' && u !== best.pv[0]) tab.cap = 'Also a good move'; return { ok, tab: Object.assign(tab, { cue: d.cue?.[0] === 'Remember' ? null : d.cue }) }; }
   const d = fromEvent({ fen, uci: u, loss, best, reply, ...await classifyDeep(fen, u, best, reply, eng, true) });
 return { ok, tab: Object.assign(d.tabs[0], { cue: d.cueFor === 'bad' ? d.cue : null }) };
 }
@@ -219,7 +219,7 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
   const told = () => {                              // what the coach says at this point of the line
     const yours = (k - 1) % 2 === 0, san = t.sans[k - 1], tone = t.kind;
     if (k === t.key) return talk(t.cap, t.say, { tone });
-    if (!k) return talk(preview ? 'What can happen next' : intro || (t.kind === 'bad' ? `Let's look at ${t.label}` : `Try ${t.label}`), aside && intro ? aside : 'Watch the board.', { tone });
+    if (!k) return talk(preview ? 'What can happen next' : intro || (t.kind === 'bad' ? `Let's look at ${t.label}` : `Try ${t.label}`), aside && intro ? aside : quest && hidden && t.said && t.kind === 'bad' ? `${t.cap}. Watch the board.` : 'Watch the board.', { tone });
     const takes = san.includes('x'), who = yours ? 'You' : 'They';
     return talk(preview ? 'What can happen next' : k < t.key && intro ? intro : null, k === 1 ? `${yours ? 'You' : 'They'} ${takes ? 'take' : 'play'} ${san}.` : yours ? `Your best reply is ${san}.` : `They could ${takes ? 'take' : 'play'} ${san}${san.endsWith('#') ? '. Checkmate' : ''}.`, { tone, small: canTry() ? 'Do you want to play another move here? Move the piece.' : null });
   };

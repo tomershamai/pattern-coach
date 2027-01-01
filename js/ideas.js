@@ -88,6 +88,10 @@ function scan(fen, pv, who) {
       hit.sort((x, y) => VAL[y.type] - VAL[x.type]);
       return { cue: 'fork', step: i, text: `${m.san} is a fork: the ${me} attacks ${T} ${list(hit.map(nm))} at the same time. ${hit[0].type === 'k' ? `${T === 'your' ? 'You' : 'They'} must answer the check first, so the ${NAME[next.captured]} is lost.` : 'Only one of them can be saved.'}`, short: `Fork: ${hit.slice(0, 3).map(t => NAME[t.type]).join(' + ')}`, hit: hit.map(t => t.square), arrows: hit.map(t => m.to + t.square) };
     }
+    // Two targets, and one of them is only a pawn: the loose piece and the pawn can't both be saved.
+    const prey = pieces(a, O).filter(t => t.type !== 'k' && t.type !== 'p' && a.attackers(t.square, S).includes(m.to) && !b.attackers(t.square, S).includes(m.from) && !a.attackers(t.square, O).length)[0];
+    if (prey && next && next.from === m.to && next.captured === 'p' && next.to !== prey.square && gainOf(new Chess(at[i + 2]), uciOf(next)) >= 1 && seeSquare(a, m.to) < 1)
+      return { cue: 'fork', step: i, text: `${m.san} attacks two things at the same time: ${T} ${nm(prey)}, which nothing protects, and the pawn on ${next.to}. Only one of them can be saved.`, short: `Two targets: ${NAME[prey.type]} + pawn`, hit: [prey.square, next.to], arrows: [m.to + prey.square, m.to + next.to] };
     // Skewer: the front piece moves away and the one behind it falls.
     if (ans && next && next.captured && next.captured !== 'p' && next.from === m.to && 'brq'.includes(a.get(m.to).type)) {
       const f = a.get(ans.from), path = between(m.to, next.to);
@@ -155,6 +159,10 @@ export function forced(fen, pv) {
 export function whyBad(ev) {
   const b = new Chess(ev.fen), me = b.turn(), w = who(me), a = new Chess(ev.fen), m = play(a, ev.uci), r = ev.reply.pv[0]; if (!r) return null;
   if (ev.quiet) { const q = quietBad(ev); if (q) return q; }
+  if (ev.pattern === 'wrong_capture' && ev.why === 'piece') {
+    const x = whyBad({ ...ev, pattern: 'walked_into_tactic', why: undefined, quiet: undefined, idle: undefined }); if (!x) return null;
+    return { ...x, text: `It was right to take on ${m.to}, but not with the ${NAME[m.piece]}. ${x.text}` };
+  }
   if (['missed_capture', 'missed_tactic', 'missed_mate', 'wrong_capture', 'endgame'].includes(ev.pattern) ) return null;
   if (ev.side === 'you') return ev.best.pv.some(u => u[4]) ? { text: `Your pawn could reach the last row and become a new piece. After ${m.san} you lose this chance.`, cue: 'promo', show: null } : null;
   const rm = play(new Chess(a.fen()), r), out = [];
@@ -256,7 +264,33 @@ export function whyGood(ev) {
     if (near) add(`It gives more protection to your ${NAME[near.type]} on ${near.square}, which is under attack.`, null, `It protects your ${NAME[near.type]}`, [near.square], [m.to + near.square]);
     else { const d = nextDeed(ev.fen, ev.best.pv); if (d) { out.push(d.text); show = d; } }
   }
-  return out.length ? { text: out.join(' '), cue, show } : null;
+  // A name like "an equal trade" is not a reason. Say what it leads to: what you win, or how much better it is.
+  if (!idea && !/^It wins a pawn/.test(out[0] || '') && !/checkmate/.test(out.join())) {
+    const p = payoff(ev.fen, ev.best.pv), t = !p && menace(A, w);
+    if (p) { out.length = Math.min(out.length, 1); out.unshift(p.text); show = p.show; }
+    else if (t && !out.some(x => x.includes(` on ${t.sq}`))) { out.length = Math.min(out.length, 1); out.push(t.text); show ||= t.show; }
+    else if (ev.reply && ev.uci && out.length < 2) out.push(`Your chance to win stays ${Math.round(winPct(ev.best.score))}%. After ${play(new Chess(ev.fen), ev.uci).san}, it is ${Math.round(100 - winPct(ev.reply.score))}%.`);
+  }
+  return out.length ? { text: out.join(' '), cue, show: show || { step: 0, short: 'Best move', hit: [], arrows: [u.slice(0, 4)] } } : null;
+}
+// What you have won when the line is over. Silent when it is nothing, or when they win it back.
+function payoff(fen, pv) {
+  const c = new Chess(fen), S = c.turn(), sans = [], run = [0], got = [], lost = []; let bal = 0;
+  for (const u of pv.slice(0, 8)) { let m; try { m = play(c, u); } catch { break; } sans.push(m.san); const v = (m.captured ? VAL[m.captured] : 0) + (m.promotion ? VAL[m.promotion] - 1 : 0); bal += m.color === S ? v : -v; run.push(bal); if (m.captured) (m.color === S ? got : lost).push([sans.length, m.captured]); }
+  const end = Math.min(...run.slice(-2)); if (end < 1 || sans.length < 3) return null;
+  let at = run.findIndex((x, i) => i % 2 === 1 && run.slice(i).every(y => y >= 1)); if (at < 1) return null; while (at + 1 < run.length && run[at + 1] !== run[at]) at++; if (run[at] < 1) return null;
+  const G = got.filter(x => x[0] <= at).map(x => x[1]), L = lost.filter(x => x[0] <= at).map(x => x[1]); for (const g of [...L]) { const i = G.indexOf(g); if (i >= 0) { G.splice(i, 1); L.splice(L.indexOf(g), 1); } } if (!G.length) return null;
+  const nm = a => { const n = {}; a.forEach(x => n[x] = (n[x] || 0) + 1); return list(Object.entries(n).map(([k, v]) => v > 1 ? `${v} ${NAME[k]}s` : `a ${NAME[k]}`)); };
+  return { text: `The next move${at > 1 ? 's are' : ' is'} ${sans.slice(0, at).join(' ')}. ${L.length ? `You win ${nm(G)} for ${nm(L)}.` : `You win ${nm(G)}.`}`, show: { step: at - 1 - (at - 1) % 2, short: L.length ? 'You win more than you lose' : `You win ${nm(G)}`, hit: [], arrows: [] } };
+}
+// What the side that just moved would do next, if the other side did nothing.
+function menace(fen, w) {
+  const f = flipTurn(fen); if (!f) return null; const c = new Chess(f), S = c.turn(), O = other(S); let best = null;
+  for (const m of c.moves({ verbose: true })) {
+    if (m.san.endsWith('#')) return { sq: m.to, text: `It threatens ${m.san.replace('#', '')}, and that is checkmate.`, show: { step: 0, short: 'It threatens checkmate', hit: [m.to], arrows: [m.from + m.to] } };
+    if (!m.captured || m.captured === 'p') continue; const g = gainOf(c, uciOf(m)); if (g >= 2 && (!best || g > best.g)) best = { g, m };
+  }
+  if (!best) return null; const { m } = best; return { sq: m.to, text: `It threatens to take ${w(O)} ${NAME[m.captured]} on ${m.to}.`, show: { step: 0, short: `It threatens the ${NAME[m.captured]}`, hit: [m.to], arrows: [m.from + m.to] } };
 }
 
 // The full lesson for one position.

@@ -12,12 +12,12 @@ import { openingsHome, nextOpening } from './openings-view.js';
 import { slowDown, paceNote } from './pace.js';
 import { browserEngine } from './engine.js';
 import { analyseGame } from './analyse.js';
-import { advance, chooseFocus, rebase, progress, queue, ranking, speedInsight, analysed, habit, RULES } from './focus.js';
+import { advance, chooseFocus, rebase, progress, queue, ranking, speedInsight, analysed, ratesFor, RULES } from './focus.js';
 import { fetchGames, parsePgnFile } from './importer.js';
 import { Store } from './store.js';
-import { countGame, POOL, VERSION as SKILLS_VERSION } from './skills.js';
+import { countGame, POOL, SKILLS, VERSION as SKILLS_VERSION } from './skills.js';
 import { deepen } from './quiet.js';
-import { toLichess, NETS } from './practice.js';
+import { toLichess, fromLichess, NETS } from './practice.js';
 import { guess, loadNet } from './human.js';
 import { norm } from './levels.js';
 import { profileHome } from './profile.js';
@@ -25,11 +25,12 @@ import { reviewGame } from './review.js';
 import { MARKS, markGame, VERSION as MARKS_VERSION } from './marks.js';
 import { replay } from './replay.js';
 import { endgameList, nextEndgame } from './endgames-view.js';
+import { PLANS_OF_DAY, weakest, report as gameReport, proof, logDay, week, monday, ownHabit } from './coach.js';
 import { loadLibrary, buildSession, grade, fetchLichess, trainable, JUDGED } from './puzzles.js';
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav');
 const S = { store: null, user: '', games: [], items: [], library: [], focus: {}, set: {}, news: [], job: null, error: '', view: 'home' };
-const DEFAULTS = { classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700, partner: 'auto', strict: 'normal', strictOpen: 'calm' };
+const DEFAULTS = { classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700, partner: 'auto', strict: 'normal', strictOpen: 'calm', plan: 'short' };
 
 // ---------- small helpers ----------
 
@@ -40,7 +41,9 @@ const inScope = g => S.set.classes.includes(g.timeClass);
 const scoped = () => S.games.filter(inScope);
 function pending() {
   const s = scoped().sort((a, b) => b.endTime - a.endTime), since = S.focus.focus?.since ?? Infinity;
-  return s.filter((g, i) => !g.analysis && !g.failed && (i < S.set.target || g.endTime > since));
+  const l = s.filter((g, i) => !g.analysis && !g.failed && (i < S.set.target || g.endTime > since));
+  if (l.length && !s.some(g => g.analysis)) { const len = g => (g.pgn?.match(/\d+\. /g) || []).length, x = l.slice(0, 12).filter(g => g.result === 'loss' && len(g) >= 10).sort((a, b) => len(a) - len(b))[0]; if (x) return [x, ...l.filter(g => g !== x)]; }
+  return l;
 }
 async function sync(quiet) {
   if (S.job) return; S.error = ''; S.job = { kind: 'import', n: 0 }; refresh();
@@ -49,7 +52,10 @@ async function sync(quiet) {
     const got = await fetchGames(S.user, { want: S.set.target, classes: S.set.classes, newest, known, onKnown: x => { const g = x.theirs && S.games.find(g => g.id === x.id); if (g && g.theirs?.join() !== x.theirs.join()) { g.theirs = x.theirs; late.push(g); } }, onProgress: n => { S.job.n = n; refresh(); } });
     await S.store.putMany('games', [...got, ...late]); S.games.push(...got); await S.store.set('synced', Date.now());
     if (!got.length && !quiet) toast(late.length ? `No new games. Added the Chess.com accuracy for ${plural(late.length, 'game')}.` : S.games.length ? 'No new games since last time.' : 'No games of these types found.');
-  } catch (e) { S.error = e.message; }
+  } catch (e) {
+    S.error = e.message;
+    if (!S.games.length && /no player called/.test(e.message)) { const u = S.user; S.job = null; S.store = null; await remember(null); return welcome(e.message, u); }      // a typing mistake: ask again
+  }
   S.job = null; refresh(); await analysePending();
 }
 async function analysePending() {
@@ -71,7 +77,8 @@ async function analysePending() {
   const stopped = S.job.stop; S.job = null; if (!stopped) await settle(); refresh();
 }
 async function settle() {
-  const r = advance(S.focus, scoped()); S.focus = r.state;
+  const r = advance(S.focus, scoped(), undefined, myLevel()); S.focus = r.state;
+  if (S.focus.focus && S.looked === undefined) { S.looked = S.focus.focus.since; await S.store.set('looked', S.looked); }
   if (r.news.some(n => n.type !== 'focus')) { S.news = r.news; await S.store.set('news', r.news); }
   await S.store.set('focus', S.focus); compareGames();
 }
@@ -85,7 +92,7 @@ async function nameOld() {
       for (const e of g.analysis.events) if (e.pattern === 'drift' && !e.quiet) { const x = await deepen(e, engine()); if (S.store !== store || S.job) return; Object.assign(e, x); n++; }
       await store.put('games', g);
     }
-  } catch { /* the engine stopped: next time */ } finally { naming = null; if (n && S.store === store && !S.job) { S.focus = advance(S.focus, scoped()).state; await store.set('focus', S.focus); } }
+  } catch { /* the engine stopped: next time */ } finally { naming = null; if (n && S.store === store && !S.job) { S.focus = advance(S.focus, scoped(), undefined, myLevel()).state; await store.set('focus', S.focus); } }
 }
 async function compareGames() {
   await nameOld();
@@ -119,22 +126,53 @@ const VIEWS = { home: ['Focus', home], train: ['Train', trainHome], openings: ['
 // ---------- the plan of the day ----------
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 const plan = () => (S.today?.day === today() ? S.today : (S.today = { day: today(), train: 0, opening: 0, game: 0 }));
-function did(k) { plan()[k]++; S.store.set('today', S.today); }
+function did(k) { const p = plan(); p[k] = (p[k] || 0) + 1; S.store.set('today', S.today); S.log = logDay(S.log, k); S.store.set('log', S.log); }
+// What each weak skill asks for. The plan follows your own games, not a list that is the same for everybody.
+const WEAK = { endgame: 'Your weakest skill: endgames', finish: 'Your weakest skill: winning won positions', opening: 'Your weakest skill: openings', attack: 'Your weakest skill: attacking', defence: 'Your weakest skill: defending', safe: 'Your weakest skill: careful moves' };
 function dayCard(pattern) {
-  const box = h('section', { class: 'day' }), store = S.store;
-  const draw = (op, won) => {
-    const p = plan(), rows = [
-      [p.train >= 10, '10 questions about this mistake', p.train && p.train < 10 ? `${p.train} of 10 done` : 'About 5 minutes', () => { S.view = 'train'; drawNav(); startSession(pattern); }],
-      op && [p.opening > 0, op.basic === undefined ? 'One opening variation' : 'One endgame', op.name, () => { S.view = op.basic === undefined ? 'openings' : 'train'; drawNav(); op.start(); }],
-      [p.game > 0, won ? 'Win a game you were winning' : 'One game with the coach', won ? `Against ${won.g.opponent}` : 'The coach helps you check your moves', () => won ? playWon(ctx, won) : go('play')]].filter(Boolean), first = rows.findIndex(r => !r[0]);
-    box.replaceChildren(h('h2', {}, first < 0 ? 'Today: all done' : 'Today'), h('ol', {}, rows.map(([ok, t, s, f], i) => h('li', {}, h('button', { class: ok ? 'did' : i === first ? 'main' : '', onclick: f }, h('i', { class: 'tick', 'aria-hidden': 'true' }, ok ? '✓' : String(i + 1)), h('span', { class: 'who' }, h('strong', {}, t), h('span', {}, ok ? 'Done' : s)))))), first < 0 ? h('p', { class: 'small quiet' }, 'Well done. Now play real games, and remember the tip above.') : '');
+  const box = h('section', { class: 'day' }), store = S.store, want = PLANS_OF_DAY[S.set.plan] || 10, long = want > 10, weak = weakest(S.skillset?.now);
+  const lesson = (x, k, title) => x && [(plan()[k] || 0) > 0, title, x.name, () => { S.view = k === 'opening' ? 'openings' : 'train'; drawNav(); x.start(); }];
+  const draw = (op, end, won) => {
+    const p = plan(), two = ['attack', 'defence', 'safe'].includes(weak) && ranking(scoped()).find(r => SKILLS[weak].train?.includes(r.pattern) && r.pattern !== pattern && trainable.includes(r.pattern))?.pattern;
+    const E = t => lesson(end, 'ends', t || 'One endgame'), O = t => lesson(op, 'opening', t || 'One opening variation'), novice = (myRating() || 400) < 1000 && end?.basic;
+    const second = weak === 'endgame' && end ? E(WEAK.endgame) : weak === 'opening' && op ? O(WEAK.opening) : two ? [(p.skill || 0) > 0, WEAK[weak], PATTERNS[two].title, () => { did('skill'); S.view = 'train'; drawNav(); startSession(two); }] : null;
+    const other = novice || !op || (end && Math.floor(Date.now() / 864e5) % 2) ? E() || O() : O();
+    const rows = [
+      [p.train >= want, `${want} questions about this mistake`, p.train && p.train < want ? `${p.train} of ${want} done` : long ? 'About 10 minutes' : 'About 5 minutes', () => { S.view = 'train'; drawNav(); startSession(pattern); }],
+      second || other, long && (second ? other : [E(), O()].find(x => x && x[1] !== other?.[1])),
+      [p.game > 0, won ? (weak === 'finish' ? WEAK.finish : 'Win a game you were winning') : 'One game with the coach', won ? `Play it again against ${won.g.opponent}` : 'The coach helps you check your moves', () => won ? playWon(ctx, won) : go('play')]].filter(Boolean), first = rows.findIndex(r => !r[0]);
+    box.replaceChildren(h('h2', {}, first < 0 ? 'Today: all done' : 'Today'), h('ol', {}, rows.map(([ok, t, s, f], i) => h('li', {}, h('button', { class: ok ? 'did' : i === first ? 'main' : '', onclick: f }, h('i', { class: 'tick', 'aria-hidden': 'true' }, ok ? '✓' : String(i + 1)), h('span', { class: 'who' }, h('strong', {}, t), h('span', {}, ok ? 'Done' : s)))))), first < 0 ? h('p', { class: 'small quiet' }, 'Well done. Now play a real game, then tap "Get new games". I will look if the mistake came back.') : '');
   };
-  draw({ name: '…', start: () => go('openings') }, null);
-  Promise.all([nextOpening(ctx), wonGames(ctx), nextEndgame(ctx)]).then(([op, won, end]) => { const turn = end?.basic || (end && Math.floor(Date.now() / 864e5) % 2); if (S.store === store && box.isConnected) draw(turn ? end : op || end, won.find(w => !w.done)); }).catch(() => {});
+  draw({ name: '…', start: () => go('openings') }, null, null);
+  Promise.all([nextOpening(ctx), wonGames(ctx), nextEndgame(ctx)]).then(([op, won, end]) => { if (S.store === store && box.isConnected) draw(op, end, won.find(w => !w.done)); }).catch(() => {});
   return box;
 }
+// This week: which days you trained, and last week in a few numbers.
+const GOAL = { short: 4, long: 5 };
+function weekCard() {
+  const f = S.focus.focus, w = week(S.log, scoped(), f?.pattern), goal = GOAL[S.set.plan] || 4, D = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], now = (new Date().getDay() + 6) % 7;
+  return h('section', { class: 'week' }, h('h2', {}, 'This week'), h('ol', { class: 'days', 'aria-label': `You trained on ${plural(w.trained, 'day')} this week.` }, w.days.map((x, i) => h('li', { class: (x ? 'y' : '') + (i === now ? ' now' : '') }, h('i', { 'aria-hidden': 'true' }, x ? '✓' : ''), D[i]))), h('p', { class: 'num tell' }, w.trained >= goal ? `You trained on ${plural(w.trained, 'day')}. That was your goal for the week.` : `Goal: train on ${goal} days. You have ${w.trained}.`));
+}
+function lastWeek() {
+  const f = S.focus.focus; if (!f) return null; const at = monday() - 36e5, from = monday(at), w = week(S.log, scoped(), f.pattern, at); if (S.weekSeen === from || (!w.trained && w.games < 3) || (!w.trained && !Object.keys(S.log || {}).length)) return null;
+  const close = () => { S.weekSeen = from; S.store.set('weekSeen', from); home(); }, was = f.baseline;
+  return h('section', { class: 'news weekly' }, h('h2', {}, 'Your last week'), h('ul', {}, [`You trained on ${plural(w.trained, 'day')}${w.questions ? ` and answered ${plural(w.questions, 'question')}, ${Math.round(100 * w.right / w.questions)}% of them correctly` : ''}.`, w.games && `You played ${plural(w.games, 'game')} and won ${w.won}.`, w.games && `"${PATTERNS[f.pattern].title}" happened in ${w.hit} of ${plural(w.games, 'game')}. Before training, it was ${was.inGames} of ${was.games}.`].filter(Boolean).map(t => h('li', { class: 'num' }, t))), h('button', { class: 'link', onclick: close }, 'Got it'));
+}
+// After new games: did it happen again? One tap shows the moment.
+function reportCard() {
+  const f = S.focus.focus; if (!f || S.looked === undefined || S.job) return null; const r = gameReport(scoped(), f.pattern, Math.max(S.looked, f.since)); if (!r) return null;
+  const close = () => { S.looked = Math.max(...r.rows.map(x => x.g.endTime)); S.store.set('looked', S.looked); home(); }, T = PATTERNS[f.pattern].title.toLowerCase();
+  const head = r.n === 1 ? (r.clean ? 'You did it! No such mistake in your new game' : 'It happened again in your new game') : r.clean === r.n ? `You did it! No such mistake in ${r.n} new games` : `${r.clean} of ${r.n} new games without this mistake`;
+  return h('section', { class: 'news fresh' + (r.clean * 2 >= r.n ? '' : ' again') }, h('p', { class: 'quiet' }, `Your new games: ${T}`), h('h2', {}, head), h('ul', { class: 'fresh' }, r.rows.slice(0, 5).map(({ g, e }) => h('li', {}, h('i', { class: e ? 'bad' : 'ok', 'aria-hidden': 'true' }, e ? '✕' : '✓'), h('span', {}, `Against ${g.opponent}`), e ? h('button', { class: 'link', onclick: () => { S.view = 'games'; drawNav(); puzzle(e, 0, 1, [], () => go('home'), null, g, () => go('home')); } }, 'Show me') : h('span', { class: 'quiet' }, 'clean')))), h('button', { class: 'link', onclick: close }, 'Got it'));
+}
+// Before and after, in two bars.
+function proofCard(f, games) {
+  const p = proof(f.baseline, games, f.pattern, f.since, myLevel()); if (!p) return null; const pc = x => Math.round(100 * x), bar = (t, [k, n, x], c) => [h('dt', {}, t), h('dd', {}, h('span', { class: 'meter' }, h('i', { class: c, style: `width:${Math.max(2, pc(x))}%` })), h('b', { class: 'num' }, `${k} of ${n}`))];
+  return h('section', { class: 'proof' }, h('h2', {}, p.sure ? 'It is working' : p.better ? 'Fewer so far' : 'Is it working? Not yet'), h('dl', {}, bar('Before', p.was, 'them'), bar('Now', p.now, 'you')), h('p', { class: 'small quiet' }, p.sure ? 'You make this mistake much less often now. This is probably not luck.' : p.better ? 'That is a good sign, but a mistake also gets rarer by itself sometimes. I will tell you when I am sure.' : 'Keep training. It usually takes more than a few games.'));
+}
 // What the other screens need from here.
-const ctx = { did, comparing: () => !!comparing, train: p => { S.view = 'train'; drawNav(); startSession(p); scrollTo(0, 0); }, older: async () => { S.set.target += 30; await S.store.set('settings', S.set); go('home'); await sync(); }, focus: () => S.focus.focus?.pattern, S, engine, go: (...a) => go(...a), setView: v => { S.view = v; drawNav(); }, scoped, analysed, review: (...a) => gameView(...a), replay: (g, ply) => replay(g, { ply, back: g.back, explain: x => gameView(g, x) }), playFrom: o => { leavePlay(); S.view = 'play'; drawNav(); playFrom(ctx, o); } };
+const myRating = () => { const r = scoped().filter(g => g.rating > 0).sort((a, b) => b.endTime - a.endTime).slice(0, 20).map(g => /lichess/.test(g.url) ? fromLichess(g.rating) : g.rating).sort((a, b) => a - b); return r.length ? r[r.length >> 1] : null; };
+const ctx = { did, rating: () => myRating(), comparing: () => !!comparing, train: p => { S.view = 'train'; drawNav(); startSession(p); scrollTo(0, 0); }, older: async () => { S.set.target += 30; await S.store.set('settings', S.set); go('home'); await sync(); }, focus: () => S.focus.focus?.pattern, S, engine, go: (...a) => go(...a), setView: v => { S.view = v; drawNav(); }, scoped, analysed, review: (...a) => gameView(...a), replay: (g, ply) => replay(g, { ply, back: g.back, explain: x => gameView(g, x) }), playFrom: o => { leavePlay(); S.view = 'play'; drawNav(); playFrom(ctx, o); } };
 let enterT; function enter() { if (!moving()) return; main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); clearTimeout(enterT); enterT = setTimeout(() => main.classList.remove('enter'), 700); }
 // Settings open over the page you are on, so nothing is lost.
 const panel = h('dialog', { id: 'panel', 'aria-label': 'Settings' }); document.body.append(panel);
@@ -166,22 +204,21 @@ function statusLine() {
 }
 
 // ---------- first run ----------
-function welcome(msg) {
-  if (panel.open) panel.close(); nav.hidden = gear.hidden = true; const inp = h('input', { type: 'text', id: 'u', autocapitalize: 'none', autocomplete: 'username', spellcheck: 'false', required: true });
-  show(h('h1', {}, 'Find the mistake that makes you lose games'), h('p', { class: 'quiet' }, 'The app checks your latest Chess.com games on this device. You train your biggest mistake until you make it less often. Then you train the next one.'),
-    msg && h('div', { class: 'err' }, msg),
+function welcome(msg, typed = '') {
+  if (panel.open) panel.close(); nav.hidden = gear.hidden = true; const inp = h('input', { type: 'text', id: 'u', value: typed || null, autocapitalize: 'none', autocomplete: 'username', spellcheck: 'false', required: true });
+  show(h('h1', {}, 'Find the mistake that makes you lose games'), msg && h('div', { class: 'err' }, msg),
     h('form', { onsubmit: async e => { e.preventDefault(); const u = inp.value.trim(); if (!/^[\w-]{2,40}$/.test(u)) return toast('Enter your Chess.com username: letters, numbers, - or _.'); navigator.storage?.persist?.().catch?.(() => {}); await openUser(u); go('home'); sync(); } },
-      h('label', { for: 'u' }, 'Chess.com username'), inp, h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'The app only reads your public games. You do not need a password.'), h('button', { class: 'main wide' }, 'Check my games')), h('p', { class: 'small quiet', style: 'margin-top:40px' }, `Saved-data check: ${report()}`));
+      h('label', { for: 'u' }, 'Your Chess.com username'), inp, h('button', { class: 'main wide' }, 'Show me my first mistake')), h('p', { class: 'small quiet' }, 'It takes less than a minute. No password: the app only reads your public games, on this device.'));
   main.classList.add('solo');
 }
 async function openUser(u) {
   S.store = await Store.open(u); S.user = u; await remember(u);
   [S.games, S.items] = await Promise.all([S.store.all('games'), S.store.all('items')]);
-  S.today = await S.store.get('today'); S.set = { ...DEFAULTS, ...(await S.store.get('settings')) }; setMotion(S.set.motion); applyLook(S.set); S.focus = (await S.store.get('focus')) || {}; S.news = (await S.store.get('news')) || []; S.skillset = (await S.store.get('skillset')) || null; S.error = '';
+  S.today = await S.store.get('today'); S.set = { ...DEFAULTS, ...(await S.store.get('settings')) }; setMotion(S.set.motion); applyLook(S.set); S.focus = (await S.store.get('focus')) || {}; S.news = (await S.store.get('news')) || []; S.skillset = (await S.store.get('skillset')) || null; S.error = ''; S.log = (await S.store.get('log')) || {}; S.weekSeen = await S.store.get('weekSeen'); S.looked = S.focus.focus ? (await S.store.get('looked')) ?? Math.max(S.focus.focus.since, ...S.games.filter(g => g.analysis).map(g => g.endTime)) : undefined; if (S.looked !== undefined) await S.store.set('looked', S.looked); S.first = null;
   if ((await S.store.get('rules')) !== RULES_VERSION) {       // sorting rules improved: re-sort saved games, no engine needed
     const done = S.games.filter(g => g.analysis);
     for (const g of done) g.analysis.events = g.analysis.events.map(resort);
-    if (done.length) { await S.store.putMany('games', done); const r = advance(rebase(S.focus, scoped()), scoped()); S.focus = r.state; await S.store.set('focus', S.focus); S.news = [{ type: 'resorted' }, ...r.news]; await S.store.set('news', S.news); }
+    if (done.length) { await S.store.putMany('games', done); const r = advance(rebase(S.focus, scoped()), scoped(), undefined, myLevel()); S.focus = r.state; await S.store.set('focus', S.focus); S.news = [{ type: 'resorted' }, ...r.news]; await S.store.set('news', S.news); }
     await S.store.set('rules', RULES_VERSION);
   }
   if (!S.set.motion && fewer() && !(await S.store.get('motionTold'))) { S.news = [...S.news, { type: 'still' }]; await S.store.set('news', S.news); await S.store.set('motionTold', 1); }
@@ -193,7 +230,10 @@ function newsBox() {
   const lines = [S.news.some(n => n.type === 'still') && 'Animations are off, because this device asks all apps to use fewer animations. You can turn them on in Settings.', S.news.some(n => n.type === 'resorted') && 'The app now names your mistakes more exactly. You do not need to check your games again.', by('cleared').length && `Well done! You now make this mistake much less often: ${by('cleared').join(', ')}.`, by('returned').length && `You make this mistake often again, so it is back in your list: ${by('returned').join(', ')}.`, by('focus').length && `Now you train this mistake: ${by('focus')[0]}.`].filter(Boolean);
   return h('div', { class: 'news' }, lines.map(l => h('p', {}, l)), h('button', { class: 'link', onclick: () => { S.news = []; S.store.set('news', []); home(); } }, 'Got it'));
 }
-function example(pattern) { for (const g of analysed(scoped()).reverse()) { const e = g.analysis.events.filter(e => e.pattern === pattern).sort((a, b) => b.loss - a.loss)[0]; if (e) return { g, e }; } }
+// The clearest one of your latest games: a reason with a name that shows within a move or two.
+function example(pattern, k) {
+  let best = null; analysed(scoped()).slice(-RULES.window).reverse().forEach((g, i) => { for (const e of g.analysis.events) if (e.pattern === pattern) { const l = lesson(e), s = l.bad ? l.badShow : l.goodShow, v = e.loss + (s?.cue ? 40 : 0) + (s?.cue && !s.step ? 30 : 0) + (k && s?.cue === k ? 60 : 0) - (l.soft ? 40 : 0) - 2 * i; if (!best || v > best.v) best = { g, e, v }; } }); return best;
+}
 function patternList(rows) {
   const max = Math.max(...rows.map(r => r.costPerGame), 1);
   return h('ul', { class: 'list' }, rows.map(r => h('li', {}, h('button', { class: 'item', onclick: () => patternView(r.pattern) }, h('strong', {}, PATTERNS[r.pattern].title), h('span', { class: 'r num' }, `in ${r.inGames} of ${r.games} games`), h('div', { class: 'cost', style: `width:${100 * r.costPerGame / max}%` })))));
@@ -204,33 +244,41 @@ function habitCard(x) {
   return h('section', { class: 'habitcard' }, h('p', { class: 'quiet' }, 'Your own habit'), h('h2', {}, P.title), h('p', { class: 'num' }, `You did this in ${x.inGames} of ${x.games} games. For other players of your level, it is about ${usual} of ${x.games}.`), h('div', { class: 'row' }, h('button', { onclick: () => ctx.train(x.pattern) }, 'Train this'), h('button', { class: 'link', onclick: () => patternView(x.pattern) }, 'See my examples')));
 }
 // What exactly goes wrong inside a big group of mistakes. Only said when one kind clearly leads.
+const HEAD = { walked_into_tactic: { fork: 'Allowing forks', discovered: 'Allowing discovered attacks', defender: 'Losing your protectors', loose: 'Leaving pieces without protection', cheap: 'Letting small pieces attack big ones', skewer: 'Allowing skewers' }, missed_tactic: { fork: 'Missing forks', discovered: 'Missing discovered attacks', defender: 'Missing a weak protector', loose: 'Missing unprotected pieces', cheap: 'Missing attacks with small pieces', skewer: 'Missing skewers' } };
 const KIND = { fork: 'a fork (one piece attacks two)', discovered: 'a discovered attack (a piece moves away, and the piece behind it attacks)', defender: 'a protector that was taken or pushed away', loose: 'a piece without protection', cheap: 'a small piece that attacked a bigger one', skewer: 'a skewer (two pieces on one line)' };
 function closer(pattern, games) {
   if (!['walked_into_tactic', 'missed_tactic'].includes(pattern)) return null;
   const ev = analysed(games).slice(-RULES.window).flatMap(g => g.analysis.events.filter(e => e.pattern === pattern)), n = {}; for (const e of ev) { const l = lesson(e), k = (pattern === 'missed_tactic' ? l.goodShow : l.badShow)?.cue; if (KIND[k]) n[k] = (n[k] || 0) + 1; }
-  const [k, c] = Object.entries(n).sort((a, b) => b[1] - a[1])[0] || []; return c >= 4 && c / ev.length >= .25 ? `Look closer: in ${c} of the last ${ev.length}, it was ${KIND[k]}.` : null;
+  const [k, c] = Object.entries(n).sort((a, b) => b[1] - a[1])[0] || []; return c >= 4 && c / ev.length >= .25 ? { k, text: `In ${c} of your last ${ev.length} mistakes of this kind, it was ${KIND[k]}.` } : null;
 }
 function home() {
   S.view = 'home'; const games = scoped(), a = analysed(games), f = S.focus.focus;
   const top = [h('div', { class: 'head' }, statusLine()), S.error && h('div', { class: 'err' }, S.error), newsBox()];
   if (!f) {
-    const rows = ranking(games), need = RULES.minGames - a.length;
-    return show(top, h('h1', {}, a.length ? 'Looking for your biggest mistake' : 'No games checked yet'),
-      h('p', { class: 'quiet' }, !a.length ? (S.job ? 'The first results appear after a few games.' : 'Get your games from Chess.com, or add a PGN file in Settings.') : need > 0 ? `These are the results so far. The app chooses your training after ${RULES.minGames} games.` : S.job ? 'These are the results so far. The app chooses your training when all games are checked.' : 'You do not repeat one big mistake now. That is good! Play more games, then check again.'),
-      rows.length ? [h('h2', {}, 'Your biggest mistakes so far'), patternList(rows)] : null);
+    const rows = ranking(games), need = RULES.minGames - a.length, one = firstMoment(a);
+    return show(top, h('h1', {}, one ? 'Your first mistake is ready' : a.length || S.job ? 'Looking for your first mistake' : 'No games checked yet'),
+      one ? firstCard(one) : h('p', { class: 'quiet' }, !a.length ? (S.job ? 'This takes a few seconds.' : 'Get your games from Chess.com, or add a PGN file in Settings.') : S.job ? '' : need > 0 ? `The app chooses your training after ${RULES.minGames} games.` : 'You do not repeat one big mistake now. That is good! Play more games, then check again.'),
+      rows.length > 1 && a.length > 2 ? [h('h2', {}, 'Your mistakes so far'), patternList(rows.slice(0, 4))] : null);
   }
-  const P = PATTERNS[f.pattern], pr = progress(f, games), since = a.filter(g => g.endTime > f.since), ex = example(f.pattern);
+  const P = PATTERNS[f.pattern], pr = progress(f, games, undefined, myLevel()), since = a.filter(g => g.endTime > f.since), was = f.baseline;
   const cells = Array.from({ length: Math.max(pr.need, Math.min(40, since.length)) }, (_, i) => { const g = since.slice(-40)[i]; if (!g) return h('i'); const bad = g.analysis.events.some(e => e.pattern === f.pattern); return h('i', { class: bad ? 'bad' : 'ok' }, bad ? '✕' : '✓'); });
-  const was = f.baseline, says = [`Before training, you made this mistake in ${was.inGames} of ${plural(was.games, 'game')}.`, pr.games ? `Since then, you made it in ${pr.now.inGames} of ${plural(pr.games, 'new game')}.` : 'Now play new games. Then tap "Get new games" at the top.', !pr.games ? '' : pr.enough ? 'You still make this mistake too often, so keep training it.' : `Play ${plural(pr.need - pr.games, 'more game')}. Then the app checks if you are ready for the next mistake.`].filter(Boolean), say = says.join(' ');
-  const own = habit(games, myLevel()), usual = myLevel() && norm(f.pattern, myLevel()), kinds = closer(f.pattern, games);
-  const next = queue(games, S.focus).filter(r => r.pattern !== own?.pattern), sp = speedInsight(games);
+  const lv = myLevel(), habit1 = ownHabit(games, lv, (S.focus.cleared || []).map(c => c.pattern)), mine = habit1?.pattern === f.pattern, norm1 = lv && norm(f.pattern, lv), kinds = closer(f.pattern, games), ex = example(f.pattern, kinds?.k), usual = norm1 && Math.round(norm1.mu * was.games), more = usual && was.inGames >= usual * 1.3, less = usual && was.inGames < usual * .85;
+  // What the number means for you. Honest when the mistake is simply the normal one for your level.
+  const means = usual == null || !was.games ? null : `It happened in ${was.inGames} of ${plural(was.games, 'game')}. ${mine ? `For players of your level, about ${usual} is normal, so this one is really yours.` : more ? `That is more than normal for your level (about ${usual}).` : less ? `For players of your level, about ${usual} is normal. You are already better at it, and it still costs you the most.` : 'That is normal for your level. It decides most games there, so if you fix it, you move up.'}`;
+  const say = `${plural(pr.games, 'new game')}, ${pr.now.inGames} with this mistake.`, next = queue(games, S.focus).filter(r => r.pattern !== habit1?.pattern), sp = speedInsight(games), rep = reportCard();
   const b = ex && board(ex.e.fen, { color: ex.g.color, label: 'Example from your own game' }); if (b) marks(b, ex.e.fen, lastMove(ex.g, ex.e.ply));
-  show(top, h('div', { class: 'split' },
-    h('div', {}, h('p', { class: 'quiet', style: 'margin:0' }, 'Your biggest mistake now'), h('h1', {}, P.title), h('p', { class: 'habit' }, P.habit), P.what && h('p', { class: 'small quiet what' }, P.what), kinds && h('p', { class: 'tell' }, kinds), dayCard(f.pattern), own && own.pattern !== f.pattern && habitCard(own), b && [h('h2', {}, 'An example from your games'), h('div', { class: 'stack' }, b.el, h('div', { class: 'under' }, demo(b, fromEvent(ex.e), { auto: false }))), h('button', { class: 'link', onclick: () => patternView(f.pattern) }, `See all ${was.count} times you made this mistake`)]),
-    h('div', { class: 'under' },
-      h('h2', {}, 'Your new games'), h('div', { class: 'rank', role: 'img', 'aria-label': say }, cells), h('p', { class: 'small quiet key' }, h('i', { class: 'ok' }, '✓'), 'game without this mistake', h('i', { class: 'bad' }, '✕'), 'game with this mistake'), says.map(t => h('p', { class: 'num tell' }, t)), usual && h('p', { class: 'num tell' }, own?.pattern === f.pattern ? `You make this mistake more often than other players of your level. It is your own habit.` : `Other players of your level make this mistake in about ${Math.round(usual.mu * 10)} of 10 games.`),
-      next.length ? [h('h2', {}, 'The next mistakes to train'), patternList(next.slice(0, 4))] : null, insights(sp),
-      S.focus.cleared?.length ? [h('h2', {}, 'Mistakes you make less often now'), h('p', {}, S.focus.cleared.map(c => PATTERNS[c.pattern].title).join(', '))] : null)));
+  show(top, lastWeek(), rep, h('div', { class: 'split' },
+    h('div', {}, h('p', { class: 'quiet', style: 'margin:0' }, mine ? 'Your own habit' : 'This costs you the most games'), h('h1', {}, kinds ? HEAD[f.pattern][kinds.k] : P.title), kinds && h('p', { class: 'quiet', style: 'margin:-6px 0 10px' }, `Part of: ${P.title.toLowerCase()}`), h('p', { class: 'habit' }, P.habit), !kinds && P.what && h('p', { class: 'small quiet what' }, P.what), kinds && h('p', { class: 'tell num' }, kinds.text), means && h('p', { class: 'tell num' }, kinds ? means.replace(/^It happened/, 'All of them together: it happened') : means), dayCard(f.pattern), habit1 && !mine && habitCard(habit1), b && [h('h2', {}, 'An example from your games'), h('div', { class: 'stack' }, b.el, h('div', { class: 'under' }, demo(b, fromEvent(ex.e), { auto: false }))), h('button', { class: 'link', onclick: () => patternView(f.pattern) }, `See all ${was.count} times you made this mistake`)]),
+    h('div', { class: 'under' }, weekCard(), proofCard(f, games),
+      h('h2', {}, 'Your new games'), h('div', { class: 'rank', role: 'img', 'aria-label': say }, cells), h('p', { class: 'small quiet key' }, h('i', { class: 'ok' }, '✓'), 'without this mistake', h('i', { class: 'bad' }, '✕'), 'with it'), h('p', { class: 'num tell' }, !pr.games ? 'Play new games. Then tap "Get new games" at the top, and I will look if it happened again.' : pr.enough ? 'You still make this mistake too often, so keep training it.' : `${plural(pr.need - pr.games, 'more game')} until the app checks if you are ready for the next mistake.`),
+      insights(sp), next.length ? [h('h2', {}, 'The next mistakes to train'), patternList(next.slice(0, 4))] : null,
+      S.focus.cleared?.length ? [h('h2', {}, 'Mistakes you beat'), h('ul', { class: 'beat' }, S.focus.cleared.map(c => { const n = ratesFor(a.filter(g => g.endTime <= c.at).slice(-RULES.checkGames), c.pattern); return h('li', {}, h('strong', {}, PATTERNS[c.pattern].title), h('span', { class: 'num' }, `Before: ${c.baseline.inGames} of ${c.baseline.games} games. At the end: ${n.inGames} of ${n.games}.`)); }))] : null)));
+}
+// The first minute: one clear mistake to solve, while the other games are still being checked.
+function firstMoment(a) { let best = null; for (const g of a) for (const e of g.analysis.events) { const l = lesson(e), v = e.loss + (l.good && !l.soft ? 30 : 0) + (['hung_piece', 'missed_capture', 'allowed_mate', 'missed_mate', 'left_undefended', 'ignored_threat'].includes(e.pattern) ? 30 : 0); if (!S.items.some(i => i.id === 'own:' + e.id) && (!best || v > best.v)) best = { g, e, v }; } return S.first ? (best && { ...S.first }) : (S.first = best); }
+function firstCard({ g, e }) {
+  const b = board(e.fen, { color: g.color, label: 'Your position' }), go1 = () => { S.view = 'games'; drawNav(); puzzle(e, 0, 1, [], () => { S.first = null; go('home'); }, null, g, () => go('home')); }; marks(b, e.fen, lastMove(g, e.ply));
+  return h('section', { class: 'first' }, h('p', {}, `You played ${play(new Chess(e.fen), e.uci).san} against ${g.opponent}. Can you find something better?`), h('div', { class: 'peek' }, b.el), h('button', { class: 'main wide', onclick: go1 }, 'Try it'), h('p', { class: 'small quiet' }, S.job ? 'I am still checking your other games. You can play this one now.' : ''));
 }
 function insights(s) {
   const out = [];
@@ -291,12 +339,14 @@ function myLevel() {
 }
 // The first questions fit the player's rating. After that, the answers decide.
 const firstLevel = () => { const r = myLevel(); return r ? Math.max(600, Math.min(2400, r - 150)) : DEFAULTS.level; };
+// Questions of the kind that you get wrong most come first: forks for the player who allows forks.
+function sameKind(pattern) { const x = closer(pattern, scoped()); return x && (q => { const l = q.line ? lessonLine(q.fen, q.line).goodShow : lesson(q)[pattern === 'missed_tactic' ? 'goodShow' : 'badShow']; return l?.cue === x.k; }); }
 async function startSession(pattern) {
   if (!S.items.length) S.set.level = firstLevel();
   show(h('p', { class: 'quiet' }, 'Preparing your questions…'));
   try { if (!S.library.length) S.library = await loadLibrary(); } catch { return show(h('div', { class: 'err' }, "The puzzles did not load. Check your internet connection and try again."), h('button', { onclick: () => startSession(pattern) }, 'Try again')); }
   const extra = await fetchLichess(pattern, S.set.level); if (S.view !== 'train') return;
-  const qs = buildSession(pattern, { games: scoped(), items: S.items, library: S.library, extra, level: S.set.level });
+  const qs = buildSession(pattern, { games: scoped(), items: S.items, library: S.library, extra, level: S.set.level, prefer: pattern === S.focus.focus?.pattern ? sameKind(pattern) : null });
   if (!qs.length) return show(h('h1', {}, PATTERNS[pattern].title), h('p', {}, 'You finished all the questions here for today. Come back tomorrow, or choose another mistake.'), h('button', { onclick: () => go('train') }, 'Choose another'));
   runSet(pattern, qs);
 }
@@ -334,7 +384,7 @@ function question(q, i, n, res, pattern, next, o) {
   let closed = false;
   const say = (ask, ...x) => out.replaceChildren(talk(ask, null, { small: from + theirs }), acts(x.flat()));
   const finish = async (right, text, view, learn, shown = false) => {
-    if (closed) return; closed = true; res.push(right); pace.push({ t: watch.stop(), right, shown }); if (!o.review) did('train'); drawDots(true); view?.(); flash(b.el, right ? 'good' : 'bad');
+    if (closed) return; closed = true; res.push(right); pace.push({ t: watch.stop(), right, shown }); if (!o.review) { did('train'); if (right) { S.log = logDay(S.log, 'right'); S.store.set('log', S.log); } } drawDots(true); view?.(); flash(b.el, right ? 'good' : 'bad');
     const old = S.items.find(x => x.id === q.id), it = redo ? null : grade(old, q.id, right); if (it) S.items = S.items.filter(x => x !== old).concat(it);
     if (!old && it) S.set.level = Math.max(400, Math.min(2700, S.set.level + (right ? 15 : -20)));
     const nb = h('button', { class: 'main next', onclick: next }, i + 1 < n ? 'Next' : 'Finish'); out.dataset.result = right ? 'good' : 'bad';
@@ -435,6 +485,7 @@ function settings() {
     h('section', { class: 'set' }, h('h2', {}, 'Your opponent'), h('p', { class: 'small quiet' }, 'You play against this opponent when you practise openings. If it is too easy, choose one lower in the list. If it is too hard, choose one higher.'), drop({ label: 'Your opponent', list: foes, host: panel, art: id => id === 'auto' ? auto.cloneNode(true) : portrait(id, 48), now: () => foes.some(f => f[0] === S.set.partner) ? S.set.partner : 'auto', pick: v => keep('partner', v, v === 'auto' ? 'Your opponent now plays at your level.' : `Your opponent is now ${BOTS.find(b => b.id === v).name}.`) })),
     h('section', { class: 'set' }, h('h2', {}, 'Theme'), look('theme', 'Theme', THEMES.map(t => [t.id, t.name]), id => swatch(THEMES.find(t => t.id === id))), h('h2', { style: 'margin-top:1.4rem' }, 'Pieces'), look('pieces', 'Pieces', PIECES, men)),
     h('section', { class: 'set' }, h('h2', {}, 'Animations'), (() => { const box = h('div', { class: 'seg', role: 'radiogroup' }), draw = () => box.replaceChildren(...[['on', 'Lively'], ['calm', 'Calm'], ['off', 'Off']].map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String(document.documentElement.dataset.motion === v), onclick: () => { S.set.motion = v; S.store.set('settings', S.set); setMotion(v); draw(); toast({ on: 'Lively animations are on.', calm: 'Calm animations are on.', off: 'Animations are off.' }[v]); } }, t))); draw(); return box; })(), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Lively: pieces swing when you move them, and a captured piece breaks apart. Calm: pieces only slide. Off: no animations. When you watch a game, you still see every move.'), fewer() && h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'This device asks all apps to use fewer animations, so they start as Off here. Your choice above always wins.')),
+    h('section', { class: 'set' }, h('h2', {}, 'Your daily plan'), pick('plan', [['short', 'Short'], ['long', 'Long']], 'seg', v => v === 'long' ? 'Your plan is longer now.' : 'Your plan is shorter now.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Short: 10 questions, one lesson and one game, on 4 days a week. Long: 20 questions, two lessons and one game, on 5 days a week.')),
     h('section', { class: 'set' }, h('h2', {}, 'Clock in training'), (() => { const box = h('div', { class: 'seg', role: 'radiogroup' }), draw = () => box.replaceChildren(...[[true, 'On'], [false, 'Off']].map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String((S.set.clock !== false) === v), onclick: () => { keep('clock', v, v ? 'The clock is on.' : 'The clock is off.'); draw(); } }, t))); draw(); return box; })(), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'The clock shows how long you think. There is no time limit. If you answer very quickly and get it wrong a few times, the coach asks you to look at the board first.')),
     h('section', { class: 'set' }, h('h2', {}, 'When the coach stops you'), h('span', { class: 'lab' }, 'In opening practice'), pick('strictOpen', [['calm', 'Big mistakes'], ['normal', 'Mistakes'], ['strict', 'Small ones too']], 'seg', () => 'Saved.'), h('span', { class: 'lab', style: 'margin-top:14px' }, 'In bot games'), pick('strict', [['calm', 'Big mistakes'], ['normal', 'Mistakes'], ['strict', 'Small ones too']], 'seg', () => 'Saved.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'The coach shows you the other mistakes after the game. To play bot games without the coach, turn him off in the Play tab.')),
     h('section', { class: 'set' }, h('h2', {}, 'Player'), h('p', {}, S.user), h('button', { disabled: !!S.job, onclick: async () => { await remember(null); S.store = null; welcome(); } }, 'Switch player'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, "The app saves the progress of each player separately on this device.")),

@@ -3,7 +3,7 @@ import { Chess } from '../vendor/chess.js';
 
 export const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 export const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
-export const RULES_VERSION = 2; // raise when classify() changes, so saved games are re-sorted
+export const RULES_VERSION = 3; // raise when classify() changes, so saved games are re-sorted
 export const NODES = 25000;     // how long the engine looks at each position of a game
 export const COSTLY = 10; // win-chance points lost before a move counts as costly
 
@@ -36,7 +36,8 @@ export const PATTERNS = {
 // Version 1 filed anything it couldn't name under these. Re-sort them with the current rules.
 const CATCH_ALL = ['endgame', 'opening', 'drift'];
 export function resort(e) {
-  if (!CATCH_ALL.includes(e.pattern) || e.quiet) return e;
+  const wrong = e.pattern === 'missed_capture' && e.best?.pv[0]?.slice(2, 4) === e.uci?.slice(2, 4);      // they did take it, with the wrong piece
+  if (!wrong && (!CATCH_ALL.includes(e.pattern) || e.quiet)) return e;
   const { pattern, promo, why, side, square, piece, ...rest } = e;
   return { ...rest, ...classify(e.fen, e.uci, e.best, e.reply) };
 }
@@ -138,7 +139,7 @@ export function classify(fen, uci, best, reply) {
   if (b) {
     const t = before.get(b.slice(2, 4));
     const g = t ? gainOf(before, b) : 0;
-    if (t && g >= 2) return { pattern: 'missed_capture', square: b.slice(2, 4), piece: t.type, gain: g };
+    if (t && g >= 2 && !(won && m.to === b.slice(2, 4))) return { pattern: 'missed_capture', square: b.slice(2, 4), piece: t.type, gain: g };
     const line = walkLine(fen, best.pv);
     if (line.bal - won >= 2 && !(line.promo && isEndgame(before))) return { pattern: 'missed_tactic', gain: line.bal };
   }
@@ -153,6 +154,8 @@ function finer(before, after, m, won, best, reply) {
 
   const r = reply.pv[0] && play(new Chess(aFen), reply.pv[0]);
 
+  // Right idea, wrong piece.
+  if (bm?.captured && m.captured && bm.to === m.to) return { pattern: 'wrong_capture', why: 'piece', square: m.to };
   // A pawn queens, or could have.
   if (end && theirs.promo && !mine.promo) return { pattern: 'passed_pawn', side: 'them' };
   if (end && mine.promo) return { pattern: 'passed_pawn', side: 'you' };
@@ -169,7 +172,6 @@ function finer(before, after, m, won, best, reply) {
 
   // The best move was a different capture.
   if (bm?.captured) {
-    if (m.captured && bm.to === m.to) return { pattern: 'wrong_capture', why: 'piece', square: m.to };
     if (mine.bal - won >= 1 || VAL[bm.captured] >= 3) return { pattern: 'wrong_capture', why: 'missed', square: bm.to, piece: bm.captured };
   }
 

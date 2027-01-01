@@ -19,7 +19,10 @@ export function ownItems(games) {
   return out;
 }
 
-export function buildSession(pattern, { games, items, library, extra = [], level = 700, size = 10, now = Date.now() }) {
+// "Is this checkmate safe?" is not a question.
+const mates = q => { if (!q.uci) return false; const c = new Chess(q.fen); try { play(c, q.uci); } catch { return false; } return c.isCheckmate(); };
+
+export function buildSession(pattern, { games, items, library, extra = [], level = 700, size = 10, now = Date.now(), prefer = null }) {
   const seen = new Map(items.map(i => [i.id, i]));
   const due = q => { const s = seen.get(q.id); return !s || (!s.done && s.due <= now); };
   const near = q => Math.abs((q.rating || 800) - level) + Math.random() * 150;
@@ -27,11 +30,12 @@ export function buildSession(pattern, { games, items, library, extra = [], level
   const pool = [...library, ...extra].filter(q => q.pattern === pattern && !own.some(o => o.id === q.id));
   const again = pool.filter(q => seen.has(q.id) && due(q)).slice(0, 3);
   const fresh = pool.filter(q => !seen.has(q.id)).sort((a, b) => near(a) - near(b));
+  if (prefer) { const close = fresh.splice(0, 40), yes = [], no = []; for (const q of close) { let p = false; try { p = prefer(q); } catch { /* no reason found */ } (p ? yes : no).push(q); } fresh.unshift(...yes.slice(0, 4), ...no, ...yes.slice(4)); }
   let rest = size - own.length - again.length; const out = [...own, ...again];
   if (SAFETY.includes(pattern) || pattern === 'ignored_threat') {
     const pawn = q => new Chess(q.fen).get(q.uci.slice(0, 2)).type === 'p', fits = q => !JUDGED.includes(pattern) || pawn(q) === (pattern === 'pawn_weak');
     // Mix in "nothing wrong here" positions so the answer is never obvious.
-    const calm = library.filter(q => q.calm === (pattern === 'ignored_threat' ? 'threat' : 'safe') && !seen.has(q.id) && fits(q)).map(q => [near(q), q]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, Math.max(3, Math.round(rest * 0.45)));
+    const calm = library.filter(q => q.calm === (pattern === 'ignored_threat' ? 'threat' : 'safe') && !seen.has(q.id) && fits(q) && !mates(q)).map(q => [near(q), q]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, Math.max(3, Math.round(rest * 0.45)));
     out.push(...calm.map(q => ({ ...q, pattern }))); rest -= calm.length;
   }
   out.push(...fresh.slice(0, Math.max(0, rest)));

@@ -8,7 +8,7 @@ export const RULES = {
   minCount: 3,       // games a pattern must appear in before it can be the focus
   checkGames: 20,    // new games needed before a focus can be cleared
   dropTo: 0.6,       // must fall to 60% of its old rate or lower
-  chance: 0.15,      // and be unlikely (<15%) to be luck
+  chance: 0.1,       // and be unlikely (<10%) to be luck
   relapse: 0.8,      // comes back if it returns to 80% of its old rate
 };
 
@@ -45,6 +45,9 @@ export function habit(games, rating, sure = .85) {
 }
 function above(z) { const t = 1 / (1 + .2316419 * Math.abs(z)), p = .3989423 * Math.exp(-z * z / 2) * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; }
 
+// How often compared with your level, pulled towards normal: few games prove little. On 30 players, this choice held up better in other games than cost alone.
+export function against(r, rating) { const m = rating && norm(r.pattern, rating); return m ? (r.inGames + m.a) / (r.games + m.a / m.mu) / m.mu : 1; }
+
 // Chance of seeing k2 or fewer in n2 games if nothing had changed since k1 in n1 games.
 export function luck(k1, n1, k2, n2) {
   const n = k1 + k2, p = n2 / (n1 + n2);
@@ -53,9 +56,16 @@ export function luck(k1, n1, k2, n2) {
   return Math.min(1, sum);
 }
 
-export function progress(focus, games, rules = RULES) {
+// The mistake was chosen because it came often, so some of that was bad luck, and it gets rarer without any training.
+// Compared with this calmer number, 1 of 60 players who never trained was called better. With the raw number it was 11.
+export function fair(was, rating) {
+  const m = rating && was.pattern && norm(was.pattern, rating); if (!m || !was.games) return was;
+  const perGame = Math.min(was.perGame, (was.inGames + m.a) / (was.games + m.a / m.mu)); return { ...was, perGame, inGames: Math.round(perGame * was.games) };
+}
+
+export function progress(focus, games, rules = RULES, rating = null) {
   const since = analysed(games).filter(g => g.endTime > focus.since);
-  const now = ratesFor(since, focus.pattern), was = focus.baseline;
+  const now = ratesFor(since, focus.pattern), was = fair({ pattern: focus.pattern, ...focus.baseline }, rating);
   const ratio = was.perGame ? now.perGame / was.perGame : 1;
   const chance = since.length ? luck(was.inGames, was.games, now.inGames, since.length) : 1;
   const enough = since.length >= rules.checkGames;
@@ -69,7 +79,8 @@ const startFocus = (pattern, games, rules) => {
 };
 
 // state: { focus, cleared: [{pattern, at, baseline}] }. Returns the new state and what changed.
-export function advance(state, games, rules = RULES) {
+// rating (Lichess scale): with it, a habit that is clearly your own comes before what everybody of your level gets wrong.
+export function advance(state, games, rules = RULES, rating = null) {
   let { focus = null, cleared = [] } = state || {};
   const news = [], a = analysed(games);
 
@@ -81,12 +92,12 @@ export function advance(state, games, rules = RULES) {
       cleared = cleared.filter(x => x !== c); news.push({ type: 'returned', pattern: c.pattern });
     }
   }
-  if (focus && progress(focus, games, rules).cleared) {
+  if (focus && progress(focus, games, rules, rating).cleared) {
     cleared = [...cleared, { pattern: focus.pattern, at: a.at(-1).endTime, baseline: focus.baseline }];
     news.push({ type: 'cleared', pattern: focus.pattern }); focus = null;
   }
   if (!focus && a.length >= rules.minGames) {
-    const next = queue(games, { cleared }, rules)[0];
+    const own = rating && habit(games, rating), next = (own && !cleared.some(c => c.pattern === own.pattern) && own) || queue(games, { cleared }, rules).map(r => ({ ...r, v: r.costPerGame * against(r, rating) ** 2 })).sort((x, y) => (y.inGames >= 5) - (x.inGames >= 5) || y.v - x.v)[0];      // three games are too few to build a plan on, if there is something better
     if (next) { focus = startFocus(next.pattern, games, rules); news.push({ type: 'focus', pattern: next.pattern }); }
   }
   return { state: { focus, cleared }, news };

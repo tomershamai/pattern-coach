@@ -261,7 +261,7 @@ test('quiet mistakes: the cause decides the name', () => {
   const plan = nameQuiet(e('a2a3', { score: s(200), pv: ['d2d4'] }, { score: s(20), pv: ['g8f6'] }), { score: s(20), pv: ['g8f6'] }); assert.equal(plan.pattern, 'their_plan');
   const castle = nameQuiet(e('a2a3', { score: s(200), pv: ['e1g1'] }, { score: s(20), pv: ['g8f6'] }), { score: s(20), pv: ['d7d6'] }); assert.deepEqual([castle.pattern, castle.why], ['opening', 'castle']);
   assert.equal(nameQuiet(e('a2a3', { score: s(20), pv: ['d2d3'] }, { score: s(-10), pv: ['g8f6'] }), { score: s(-10), pv: ['d7d6'] }), null);
-  assert.ok(/no move at all/.test(quietBad({ ...e('h2h4', { score: s(60), pv: ['e1g1'] }, { score: s(90), pv: ['g8f6'] }), ...harm }).text));
+  assert.ok(/goes from \d+% to \d+%/.test(quietBad({ ...e('h2h4', { score: s(60), pv: ['e1g1'] }, { score: s(90), pv: ['g8f6'] }), ...harm }).text));
   assert.ok(deeds(fen, 'e1g1').some(d => d.k === 'castle'));
 });
 test('marks: cutoffs, sacrifices and counting', () => {
@@ -337,4 +337,44 @@ test('great: from 1200 up, simply taking a free piece is the best move, not a gr
   const run = async (m, r) => { const u = m[0].from + m[0].to, e = { eval: async () => ({ score: { cp: 0 }, pv: [] }), moves: async () => [{ uci: u, score: { cp: 600 }, pv: [u] }, { uci: 'g1f1', score: { cp: 0 }, pv: ['g1f1'] }] };
     return KINDS[parseInt((await markMoves({ color: 'w', rating: r, oppRating: r }, m, async i => [{ score: { cp: 600 }, pv: [u] }, { score: { cp: -600 }, pv: ['g7g6'] }][i], e, {}, {})).k, 36)]; };
   assert.equal(await run(take, 1500), 'best'); assert.equal(await run(take, 700), 'great'); assert.equal(await run(quiet, 1500), 'great');
+});
+import { weakest, lessonOrder, report as gameReport, proof, logDay, week, monday, day, ownHabit } from '../js/coach.js';
+const gm = (t, ...p) => ({ endTime: t, result: 'win', rating: 1200, analysis: { events: p.map(x => ({ pattern: x, loss: 20 })), stats: { moves: 30, fast: 0, timed: 0 } } });
+test('plan: the weakest skill is only named when it is really weaker', () => {
+  const all = Object.fromEntries(Object.keys(SKILLS).map((k, i) => [k, { level: 0, score: 50, z: i / 10 }])); assert.equal(weakest(all), null); assert.equal(weakest({ ...all, endgame: { level: -1, score: 35, z: -2 }, safe: { level: -2, score: 44, z: -3 } }), 'safe'); assert.equal(weakest(null), null);
+});
+test('plan: a strong player does not start with two rooks, a beginner does', () => {
+  const ids = ENDGAMES.map(e => e.id); assert.equal(lessonOrder(ids, 400)[0], 'ladder'); assert.ok(['lucena', 'philidor', 'break', 'corner'].includes(lessonOrder(ids, 1550)[0])); assert.equal(new Set(lessonOrder(ids, 1900)).size, ids.length); assert.notEqual(lessonOrder(ids, 1200)[0], 'ladder');
+});
+test('report: says for every new game if the mistake came back', () => {
+  const r = gameReport([gm(1, 'hung_piece'), gm(5, 'hung_piece'), gm(6), gm(7, 'lost_pawn')], 'hung_piece', 1); assert.equal(r.n, 3); assert.equal(r.clean, 2); assert.equal(r.rows[0].g.endTime, 7); assert.equal(gameReport([gm(1)], 'hung_piece', 1), null);
+});
+test('proof: a few lucky games are not called proof', () => {
+  const was = { inGames: 9, games: 30 }, few = Array.from({ length: 5 }, (_, i) => gm(10 + i)), many = Array.from({ length: 30 }, (_, i) => gm(10 + i, ...(i < 2 ? ['hung_piece'] : [])));
+  assert.equal(proof(was, few.slice(0, 4), 'hung_piece', 5), null); const a = proof(was, few, 'hung_piece', 5); assert.ok(a.better && !a.sure); assert.ok(proof(was, many, 'hung_piece', 5).sure);
+  assert.ok(!proof(was, many.map(g => gm(g.endTime, 'hung_piece')), 'hung_piece', 5).better);
+});
+test('week: counts the days and starts on Monday, also when the clock changes', () => {
+  const t = new Date(2027, 2, 27, 12).getTime(); assert.equal(new Date(monday(t)).getDay(), 1); let l = {}; for (let i = 0; i < 10; i++) l = logDay(l, 'train', t); l = logDay(l, 'game', new Date(2027, 2, 28, 23).getTime()); l = logDay(l, 'right', t);
+  const w = week(l, [{ ...gm(t / 1000, 'hung_piece') }], 'hung_piece', t); assert.equal(w.trained, 2); assert.equal(w.questions, 10); assert.equal(w.right, 1); assert.equal(w.games, 1); assert.equal(w.hit, 1); assert.equal(day(t), '2027-03-27');
+});
+test('focus: a clear habit of your own comes before the mistake that everybody makes', () => {
+  const g = Array.from({ length: 30 }, (_, i) => gm(i + 1, ...(i % 3 ? [] : ['walked_into_tactic']), ...(i % 2 ? ['bad_trade'] : []))); g.forEach(x => x.analysis.events.forEach(e => { e.loss = e.pattern === 'bad_trade' ? 12 : 40; }));
+  assert.equal(advance({}, g, undefined, 1400).state.focus.pattern, 'bad_trade'); assert.equal(advance({}, g).state.focus.pattern, 'walked_into_tactic'); assert.equal(ownHabit(g, 1400, ['bad_trade']), null);
+});
+test('reasons: the right capture with the wrong piece is told as that, and trades say what they win', () => {
+  const e = { fen: 'r3k2r/ppqb1ppp/2B1p3/3pPnb1/N2P4/P4N2/1P3PPP/R2Q1RK1 b kq - 0 13', uci: 'd7c6', pattern: 'missed_capture', square: 'c6', piece: 'b', gain: 3, best: { score: { cp: 536 }, pv: ['c7c6', 'f3g5', 'c6a4', 'd1h5', 'g7g6', 'h5f3', 'h7h6'] }, reply: { score: { cp: -30 }, pv: ['f3g5', 'e8g8', 'a1c1', 'a8c8', 'a4c5'] } };
+  const x = resort(e); assert.equal(x.pattern, 'wrong_capture'); assert.equal(x.why, 'piece'); assert.match(lesson(x).bad, /not with the bishop/);
+  const t = lesson({ fen: 'r1b2rk1/pp2ppbp/1q4p1/2p5/2PnP3/3BBN2/PP1Q1PPP/R4RK1 b - - 4 13', uci: 'c8g4', pattern: 'wrong_capture', why: 'missed', best: { score: { cp: 206 }, pv: ['d4f3', 'g2f3', 'f8d8', 'f1d1', 'b6b2', 'd2b2', 'g7b2', 'a1b1', 'b2e5'] }, reply: { score: { cp: -11 }, pv: ['f3d4', 'c5d4'] } });
+  assert.match(t.good, /You win a pawn/);
+  const d = lesson({ fen: 'rnbqkb1r/pp2pppp/3p4/8/2Bpn3/2P2N2/PP3PPP/RNBQ1RK1 b kq - 1 6', uci: 'd4c3', pattern: 'lost_pawn', why: 'later', best: { score: { cp: 82 }, pv: ['d6d5', 'c4d3'] }, reply: { score: { cp: 260 }, pv: ['d1d5', 'e4f6', 'd5f7', 'e8d7', 'b1c3'] } }); assert.match(d.bad, /two things at the same time/);
+});
+test('questions: never asks if a checkmate is safe', async () => {
+  const lib = ['puzzles', 'puzzles-2'].flatMap(f => JSON.parse(fs.readFileSync(new URL(`../data/${f}.json`, import.meta.url)))), bad = lib.filter(q => q.calm && q.uci && (() => { const c = new Chess(q.fen); c.move({ from: q.uci.slice(0, 2), to: q.uci.slice(2, 4), promotion: q.uci[4] }); return c.isCheckmate(); })()); assert.ok(bad.length > 0);
+  const only = bad.concat(lib.filter(q => q.pattern === 'hung_piece').slice(0, 30)); for (let i = 0; i < 5; i++) assert.ok(!buildSession('hung_piece', { games: [], items: [], library: only, level: 900 }).some(q => bad.includes(q)));
+});
+test('progress: getting back to normal without training is not called a success', () => {
+  const old = Array.from({ length: 30 }, (_, i) => gm(i + 1, ...(i < 16 ? ['walked_into_tactic'] : []))), f = { pattern: 'walked_into_tactic', since: 30, baseline: { inGames: 16, games: 30, perGame: 16 / 30 } };
+  const normal = [...old, ...Array.from({ length: 20 }, (_, i) => gm(40 + i, ...(i < 6 ? ['walked_into_tactic'] : [])))], real = [...old, ...Array.from({ length: 30 }, (_, i) => gm(40 + i, ...(i < 2 ? ['walked_into_tactic'] : [])))];
+  assert.ok(!progress(f, normal, undefined, 1400).cleared); assert.ok(progress(f, real, undefined, 1400).cleared); assert.ok(!proof(f.baseline, normal, f.pattern, 30, 1400).sure); assert.ok(proof(f.baseline, real, f.pattern, 30, 1400).sure);
 });

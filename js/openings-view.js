@@ -13,7 +13,7 @@ const pips = (n, of) => h('span', { class: 'pips', role: 'img', 'aria-label': `$
 // For the plan of the day: an opening you began, else the one you score worst with, else the one you play most.
 export async function nextOpening(ctx) {
   const st = (await ctx.S.store.get('openings')) || {}, seen = c => c.lines.filter((_, i) => st[lineId(c, i)]).length, open = COURSES.filter(c => mastery(st, c) < c.lines.length), rows = open.map(c => ({ c, r: record(c, ctx.scoped()) }));
-  const begun = open.filter(c => seen(c)).sort((a, b) => seen(b) - seen(a))[0], weak = rows.filter(x => x.r.n >= 3).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0], most = rows.sort((a, b) => b.r.n - a.r.n)[0], c = begun || weak?.c || most?.c;
+  const begun = open.filter(c => seen(c)).sort((a, b) => seen(b) - seen(a))[0], weak = rows.filter(x => x.r.n >= 5).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0], most = rows.sort((a, b) => b.r.n - a.r.n)[0], c = begun || weak?.c || most?.c;
   return c && { name: c.name, start: () => learn(ctx, c, { guided: seen(c) < c.lines.length }) };
 }
 let deep = false, side = 'w';                                                                   // which colour's list is open
@@ -22,7 +22,7 @@ export async function openingsHome(ctx) {
   loadNet(level(ctx.scoped(), ctx.S.set.partner).net).catch(() => {});            // so Practice also works offline later
   const rows = COURSES.map(c => ({ c, r: record(c, ctx.scoped()) }));
   // Worst results first, as long as there are enough games to say anything.
-  const weak = rows.filter(x => x.r.n >= 3 && mastery(st, x.c) < x.c.lines.length).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0];
+  const weak = rows.filter(x => x.r.n >= 5 && mastery(st, x.c) < x.c.lines.length).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0];
   const yours = rows.filter(x => x.r.n >= 2).sort((a, b) => b.r.n - a.r.n), fresh = rows.filter(x => x.r.n < 2).sort((a, b) => (EASY.indexOf(a.c.id) + 1 || 99) - (EASY.indexOf(b.c.id) + 1 || 99));
   const row = ({ c, r }) => { const isNew = r.n < 2; return h('li', {}, h('button', { class: 'item op', onclick: () => course(ctx, c) },
     pawn(c.color),

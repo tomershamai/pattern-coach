@@ -73,7 +73,7 @@ export function reviewGame(g, o) {
         h('tbody', {}, acc[0] !== null && h('tr', { class: 'acc' }, h('th', { scope: 'row' }, 'Accuracy'), h('td', {}, h('b', { class: 'num' }, acc[0].toFixed(1))), h('td', {}, ''), h('td', {}, h('b', { class: 'num' }, acc[1]?.toFixed(1) ?? '–'))),
           like[0] && h('tr', { class: 'acc' }, h('th', { scope: 'row' }, 'Played like'), h('td', {}, h('b', { class: 'num' }, like[0])), h('td', {}, ''), h('td', {}, h('b', { class: 'num' }, like[1] ?? '–'))),
           KINDS.map(k => h('tr', { class: t[k][0] + t[k][1] ? '' : 'none', title: MARKS[k].what }, h('th', { scope: 'row' }, MARKS[k].name), h('td', { class: 'num' }, t[k][0]), h('td', {}, sign(k)), h('td', { class: 'num' }, t[k][1]))))),
-      own && h('p', { class: 'small quiet' }, 'This game was also reviewed on Chess.com. The accuracy here is the number from Chess.com.'),
+      own ? h('p', { class: 'small quiet' }, 'This game was also reviewed on Chess.com. The accuracy here is the number from Chess.com.') : '',
       h('details', {}, h('summary', {}, 'What do the marks mean?'), h('dl', { class: 'what' }, KINDS.flatMap(k => [h('dt', {}, sign(k), MARKS[k].name), h('dd', {}, MARKS[k].what)])), like[0] && h('p', { class: 'small quiet' }, `"Played like" is a rough guess of the rating a player showed in this one game. ${own ? 'It uses the accuracy and the rating.' : 'It uses the accuracy, the rating and the result.'}`), h('p', { class: 'small quiet' }, 'Other apps use their own engine and formula, so their marks and numbers can be a little different.')));
   };
   show(page);

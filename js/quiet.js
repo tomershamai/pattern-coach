@@ -130,10 +130,10 @@ export function quietBad(ev) {
   const b = new Chess(ev.fen), me = b.turn(), a = new Chess(ev.fen), m = play(a, ev.uci), did = Math.round(100 - winPct(ev.reply.score)), n = NAME[m.piece], u = ev.reply.pv[0], r = play(new Chess(a.fen()), u);
   const L = []; { const c = new Chess(a.fen()); for (const x of ev.reply.pv.slice(0, 6)) { try { L.push(play(c, x)); } catch { break; } } }
   const say = (text, short, x = {}) => ({ text, cue: null, ...(x.soft ? { soft: true } : {}), show: { step: x.step || 0, short, hit: x.hit || [], arrows: x.arrows || [u.slice(0, 4)] } });
-  const harm = `With no move at all, your chance to win would be about ${ev.idle}%. After ${m.san} it is ${did}%.`;
+  const was = Math.round(winPct(ev.best.score)), harm = `Your chance to win goes from ${was}% to ${did}%.`;
   if (ev.why === 'plan') {
     const d = goodDeed(a.fen(), u, false);
-    return say(`Your opponent's plan was ${r.san}, and ${m.san} does not stop it.${d ? ` ${d.text}` : r.captured ? ` It takes your ${NAME[r.captured]}.` : ''}`, 'This was their plan', { hit: d?.hit, arrows: [u.slice(0, 4), ...(d?.arrows || []).filter(x => x !== u.slice(0, 4))] });
+    return say(`Your opponent's plan was ${r.san}, and ${m.san} does not stop it.${d ? ` ${d.text}` : r.captured ? ` It takes your ${NAME[r.captured]}.` : ` ${harm}`}`, 'This was their plan', { hit: d?.hit, arrows: [u.slice(0, 4), ...(d?.arrows || []).filter(x => x !== u.slice(0, 4))] });
   }
   if (ev.pattern === 'pawn_weak') {
     const gone = hits(m.from, me), i = L.findIndex((x, k) => k % 2 === 0 && x.piece !== 'p' && x.piece !== 'k' && gone.includes(x.to));
@@ -160,7 +160,7 @@ export function quietBad(ev) {
   }
   if (ev.why === 'step') return say(`${/O-O/.test(m.san) ? 'Castling is usually good, but on this side your king is not safer.' : `Your king was better on ${m.from}.`} ${harm}`, 'Your king was better before', { hit: [m.to] });
   if (!NAMED.includes(ev.pattern) && ev.why !== 'castle' && ev.pattern !== 'endgame') return null;
-  const tell = did - ev.idle < CLEAR ? `${m.san} changes almost nothing. With no move at all, your chance to win would be about the same.` : `${m.san} is not a bad idea, but there was something much better.`;
+  const tell = did - ev.idle < CLEAR ? `${m.san} does not help your position. ${harm}` : `${m.san} is not a bad idea, but another move was much better. ${harm}`;
   return say(`${tell} ${HINT[ev.pattern]?.[ev.why] || HINT[ev.pattern] || 'You had a stronger move.'}`, 'You missed a stronger move');
 }
 const HINT = {

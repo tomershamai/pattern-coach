@@ -2,6 +2,7 @@
 import { Chess } from '../vendor/chess.js';
 import { play } from './core.js';
 import { ENDGAMES, BASIC } from './endgames.js';
+import { lessonOrder } from './coach.js';
 import { h, board, showFit, talk, acts, sq2, cheer, flash } from './ui.js';
 
 const load = ctx => ctx.S.store.get('ends').then(x => x || {}), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -9,14 +10,15 @@ const done = (rec, e) => e.play.filter((_, i) => rec[`${e.id}:${i}`]).length;
 const GOAL = { mate: 'Give checkmate', queen: 'Win: bring your pawn to the last row', draw: 'Hold the draw' };
 
 export async function nextEndgame(ctx) {
-  const rec = await load(ctx), e = ENDGAMES.find(e => done(rec, e) < e.play.length); return e && { name: e.name, start: () => watch(ctx, e, () => ctx.go('home')), basic: BASIC.includes(e.id) };
+  const rec = await load(ctx), e = lessonOrder(ENDGAMES.map(e => e.id), ctx.rating()).map(id => ENDGAMES.find(e => e.id === id)).find(e => done(rec, e) < e.play.length); return e && { name: e.name, start: () => watch(ctx, e, () => ctx.go('home')), basic: BASIC.includes(e.id) };
 }
 export function endgameList(ctx) {
-  const box = h('section', { class: 'ends' }, h('h2', {}, 'Endgames')); const { S } = ctx, store = S.store; let all = false;
+  const box = h('section', { class: 'ends' }, h('h2', {}, 'Endgames')); const { S } = ctx, store = S.store, hard = (ctx.rating() || 0) >= 1200; let all = hard;
   load(ctx).then(rec => {
     if (S.store !== store) return; const list = h('ul', { class: 'list' }), more = h('div');
-    const row = e => { const n = done(rec, e); return h('li', {}, h('button', { class: 'item', onclick: () => watch(ctx, e, () => ctx.go('train')) }, h('strong', {}, e.name), h('span', { class: 'r num' }, n === e.play.length ? h('span', { class: 'win' }, '✓ Done') : `${n} of ${e.play.length}`), h('span', { class: 'aka' }, `Players call this: ${e.aka}`))); };
-    const draw = () => { list.replaceChildren(...ENDGAMES.filter(e => all || BASIC.includes(e.id)).map(row)); more.replaceChildren(all ? '' : h('button', { class: 'link', onclick: () => { all = true; draw(); } }, `Show ${ENDGAMES.length - BASIC.length} harder lessons`)); }; draw();
+    const order = lessonOrder(ENDGAMES.map(e => e.id), ctx.rating()), first = order.find(id => { const e = ENDGAMES.find(x => x.id === id); return done(rec, e) < e.play.length; }), sorted = hard ? order.map(id => ENDGAMES.find(e => e.id === id)) : ENDGAMES;
+    const row = e => { const n = done(rec, e); return h('li', {}, h('button', { class: 'item', onclick: () => watch(ctx, e, () => ctx.go('train')) }, h('strong', {}, e.name), h('span', { class: 'r num' }, n === e.play.length ? h('span', { class: 'win' }, '✓ Done') : [e.id === first ? h('span', { class: 'tag' }, 'For you') : null, ` ${n} of ${e.play.length}`]), h('span', { class: 'aka' }, `Players call this: ${e.aka}`))); };
+    const draw = () => { list.replaceChildren(...sorted.filter(e => all || BASIC.includes(e.id)).map(row)); more.replaceChildren(all ? '' : h('button', { class: 'link', onclick: () => { all = true; draw(); } }, `Show ${ENDGAMES.length - BASIC.length} harder lessons`)); }; draw();
     box.append(h('p', { class: 'quiet' }, 'Winning a won position is a skill. Watch the idea, then play it yourself against the best defence.'), list, more);
   }); return box;
 }
@@ -43,7 +45,7 @@ async function drill(ctx, e, i, back) {
   const tools = () => acts(btn('Hint', async () => { const f = ch.fen(), r = await eng.eval(f, 400000, true).catch(() => null); if (r?.pv[0] && on() && ch.fen() === f) b.set(f, { last, onMove: moved, arrows: [[r.pv[0], 'green']] }); }), btn('Show the idea', () => watch(ctx, e, back)), btn('Start again', () => drill(ctx, e, i, back)));
   const ask = (head, body) => { b.set(ch.fen(), { last, onMove: moved }); say(talk(head, body), tools()); };
   async function win(head, body) {
-    b.set(ch.fen(), { last }); cheer(); const rec = await load(ctx); rec[`${e.id}:${i}`] = Date.now(); await ctx.S.store.set('ends', rec); ctx.did('opening'); if (!on()) return;
+    b.set(ch.fen(), { last }); cheer(); const rec = await load(ctx); rec[`${e.id}:${i}`] = Date.now(); await ctx.S.store.set('ends', rec); ctx.did('ends'); if (!on()) return;
     const more = e.play.findIndex((_, j) => !rec[`${e.id}:${j}`]);
     say(talk(head, `${body}${more < 0 ? ' You finished this lesson.' : ''}`, { tone: 'good' }), acts(btn('Play it again', () => drill(ctx, e, i, back)), more >= 0 ? btn('Next position', () => drill(ctx, e, more, back), 'main') : btn('Done', back, 'main')));
   }
