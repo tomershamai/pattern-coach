@@ -302,6 +302,10 @@ test('marks: a big drop is a blunder only if it also loses pieces or the game', 
   const run = async pv => KINDS[parseInt((await markMoves({ color: 'w' }, mv, async i => [{ score: { cp: 250 }, pv: ['d2d1'] }, { score: { cp: 250 }, pv }][i], eng, {}, {})).k, 36)];
   assert.equal(await run(['d1d2']), 'blunder'); assert.equal(await run(['h2h3']), 'mistake');
 });
+test('chance: the same advantage is worth more for a stronger player', () => {
+  for (const cp of [60, 150, 300, 600]) { let last = 50; for (const r of [300, 400, 700, 800, 1200, 1700, 2200, 2800]) { const v = chance({ cp }, r); assert.ok(v >= last - 1e-6, `${cp} ${r}`); last = v; } }
+  assert.ok(chance({ cp: 200 }, 400) < 75); assert.ok(chance({ cp: 200 }, 2400) > 85);
+});
 test('marks: a move as good as the first choice is also the best move', async () => {
   const c = new Chess(); c.move('d4'); const mv = c.history({ verbose: true }), eng = { moves: async () => [], eval: async () => ({ score: { cp: 0 }, pv: [] }) };
   const run = async after => KINDS[parseInt((await markMoves({ color: 'w' }, mv, async i => [{ score: { cp: 30 }, pv: ['e2e4'] }, { score: { cp: after }, pv: ['d7d5'] }][i], eng, {}, {})).k, 36)];

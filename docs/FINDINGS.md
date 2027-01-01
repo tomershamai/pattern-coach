@@ -86,3 +86,30 @@ A third public project on GitHub keeps nine real review summaries as test data (
 
 ## 10. Equally good moves (version 38)
 - When a move keeps the score but is not the engine's first choice, it is now also Best (before: Excellent). Same mark on 2,107 moves: 62.5% to 63.4%. Count differences on six own games: 163 to 127 of 420. In a long game with many equally good moves: Best 37 to 53 (theirs 53), Excellent 34 to 18 (theirs 8).
+
+## 11. Checked against the official description (1 January 2027, nothing changed)
+- Chess.com's help page lists the cutoffs we use (0, 2, 5, 10, 20 points). It says the rating also changes the chance to win, but not how.
+- Curve by rating, tested on the marked games: below 500 the best slope is 0.0028 (ours), 500 to 930 0.0031 (one percent point or less better). The only 2400 game fits better with a steeper curve (0.007: 47 of 64 marks, ours 41), but it is one game.
+- Real results, 2,069 Lichess games, 11,397 positions: the slope rises from 0.0012 (below 600) to 0.0019 (1400 and up). So the rating matters, but by a factor of about 1.5 and not 2.5. Too little evidence to choose numbers. Needed: marked games from players rated 1000 to 2400.
+- Great only when the result changes (losing to equal, equal to winning): 30 to 37 of 82 found, ours finds 45. Miss only from a winning position: 52 to 69 of 107, ours 72. Both kept as they are.
+
+## 12. Other engine versions (1 January 2027, nothing changed)
+All 2,137 positions of the 30 marked games, 100,000 nodes each (16: 50,000). For each engine the scale was learned on other games. About 900 ordinary marks, so differences under 3 points are noise.
+
+| Stockfish | Ordinary marks the same | Average gap to their chance to win |
+|---|---|---|
+| 11 / 14.1 classic | 48% / 57% | 3.3 / 3.0 |
+| 14.1 / 15 / 16 (40 to 47 MB) | 64% / 63% / 65% | 1.9 / 1.7 / 1.7 |
+| 17.1 lite / 18 lite (7 MB) | 66% / 63% | 1.9 / 2.0 |
+| **19 lite (1.8 MB, ours)** | **65%** | **1.8** |
+| 17.1 / 18 / 19 large (79 to 113 MB) | 66% / 67% / 66% | 1.7 / 1.6 / 1.5 |
+| 18 large, 400,000 nodes | 67% | 1.4 |
+
+No version is clearly theirs. Even the largest one with four times the work gains about 2 points, so a server would not help the marks much. Kept 19 lite.
+
+## 13. The player's rating changes the marks (version 39)
+- A public project studied Chess.com reviews of strong players and found a curve where the same advantage is worth less at a low rating. Checked on our 30 games with Chess.com's own engine scores: 81% to 84% of the ordinary marks, and at 2400 16% to 80% (25 marks).
+- With our engine: 2400 41 to 46 of 64 marks, all games 63.4% to 63.8%, count differences 718 to 704. Six own games 127 to 129 (no change).
+- Between 930 and 2300 we still have no marked game, so the curve is a straight line there.
+- A forum user wrote that the opponent's rating changes the Game Rating strongly. On our 36 known ratings that made the formula worse (143 to 161 off or more). Not used.
+- Reddit is blocked for us.
