@@ -4,7 +4,7 @@ import { winPct, uciOf, play, seeSquare, gainOf, flipTurn, cleanPgn, VAL, NAME }
 import { deeds } from './quiet.js';
 import { fromLichess } from './practice.js';
 
-export const VERSION = 6, LOOK = 40000, DEEP = 90000;        // raise when the rules below change, so games are marked again
+export const VERSION = 7, LOOK = 40000, DEEP = 90000;        // raise when the rules below change, so games are marked again
 // The names and the cutoffs are the ones most online players know: 2, 5, 10 and 20 points of the chance to win.
 export const MARKS = {
   brilliant: { name: 'Brilliant', sign: '!!', what: 'You gave up a piece, and it was the right idea.' },
@@ -79,6 +79,8 @@ const costs = (m, pv, now) => {
 // How big a score is in plain points, also when one side is already lost: allowing checkmate still counts.
 const flat = z => (z.mate !== undefined ? (z.mate > 0 ? 3000 : -3000) - 10 * z.mate : Math.max(-2500, Math.min(2500, z.cp)));
 export const DECIDED = 1000;
+// From this level on, a capture that simply wins something is expected: it is the best move, but not a great one. In games below 1000 Chess.com still calls many of them great.
+export const TAKES = 1200;
 // Games from Chess.com carry a link to their opening. If it ends with moves ("...5.Bc4-e6"), that is exactly where the opening book of Chess.com ends.
 export function bookEnd(pgn) {
   const u = pgn?.match(/\[ECOUrl "([^"]*)"\]/)?.[1], q = u && [...u.matchAll(/(\d+)\.(\.\.)?/g)].at(-1); if (!q) return null;
@@ -109,7 +111,7 @@ export async function markMoves(game, moves, at, engine, names = {}, { onProgres
       if (c.moves().length > 1 && !plain && (gift || !back)) {
         const v = await engine.moves(m.before, 3, LOOK * (gift || first ? 5 : 2)), o = v.find(x => x.uci !== u), own = v.find(x => x.uci === u); if (o) { const next = chance(o.score, w), gap = (own ? chance(own.score, w) : Math.min(was, now)) - next;
         if (gift && flat(o.score) < 900 && gap >= (w < 1000 ? 0 : -5)) { const deep = await engine.eval(m.after, 150000); if (100 - chance(deep.score, w) >= Math.max(45, first ? 0 : was - 6)) k = 'brilliant'; }
-        if (k !== 'brilliant' && first && gap >= need && next < 85 && !(gift && m.captured && easy)) k = 'great';
+        if (k !== 'brilliant' && first && gap >= need && next < 85 && !(gift && m.captured && easy) && !(w >= TAKES && m.captured && gainOf(c, u) >= 1)) k = 'great';
         if (mine && (k === 'brilliant' || k === 'great')) top.push({ ply: i, k, uci: u, gap: Math.round(gap), next: Math.round(next), alt: o?.uci, gift: k === 'brilliant' ? gift : undefined, score: a.score, now: Math.round(now), pv: [u, ...b.pv].slice(0, 9) });
         }
       }

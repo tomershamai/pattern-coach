@@ -132,3 +132,25 @@ A public research project (AGPL) holds reviews of 1,005 games of strong players:
 - Book ends where the opening link in the game says. Links without moves keep our own list.
 - Brilliant: from one point for the moved piece, two for another piece; no longer excluded when another move also wins (only from 9 pawns up).
 - Another project that studied the same data found that Chess.com changes about 10% of its own marks when it reviews a game again, and reaches 68.7% with many extra rules.
+
+## 15. Version 41: captures and "great" (January 2027)
+
+Since March 2026 the official review uses its own engine, "Torch Human" (shown in its settings). That engine is not public, so some difference always stays.
+
+One of our own games (153 half-moves) was reviewed there again with both ratings entered as 1500 instead of about 400:
+
+- Accuracy: 46.4 / 44.0 and 46.3 / 43.9. The rating does not change it.
+- At least 14 of the 152 marks changed. Great went from 13 to 7. Several of the lost ones simply took something.
+- Game Rating: 150 / 100 and 750 / 700.
+
+Checked on games with known marks: our "great" for captures that win something.
+
+| Games | Was best there | Was great there |
+|---|---|---|
+| Strong players, used to find the rule | 63 | 11 |
+| Strong players, fresh | 80 | 15 |
+| Below 1000 | 21 | 32 |
+
+So from 1200 up such a capture is now "best". The exact limit between 1000 and 1500 is not known. Fresh games: same mark 62.5% to 63.4%; great 200 right of 396 to 185 right of 300.
+
+Did not help: a small model of human moves, to guess Best or Great (14,000 moves). Nine other formulas for "Played like" (32 known results, whole games left out): none better. At 1200 to 1500 our formula is about 170 to 220 too low (4 results, 2 games).

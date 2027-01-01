@@ -332,3 +332,9 @@ test('marks: a piece left under attack for something stronger counts as a sacrif
 test('tricky: two targets at once is a threat, a quiet move is not', () => {
   assert.equal(threat(new Chess('r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1').move('Nc7+')), 'fork'); assert.equal(threat(new Chess().move('a3')), null);
 });
+test('great: from 1200 up, simply taking a free piece is the best move, not a great one', async () => {
+  const mv = new Chess('6k1/5ppp/8/3n4/8/8/3R1PPP/6K1 w - - 0 1'), take = [mv.move('Rxd5')].map(m => m), quiet = [new Chess('6k1/5ppp/8/3n4/8/8/3R1PPP/6K1 w - - 0 1').move('h3')];
+  const run = async (m, r) => { const u = m[0].from + m[0].to, e = { eval: async () => ({ score: { cp: 0 }, pv: [] }), moves: async () => [{ uci: u, score: { cp: 600 }, pv: [u] }, { uci: 'g1f1', score: { cp: 0 }, pv: ['g1f1'] }] };
+    return KINDS[parseInt((await markMoves({ color: 'w', rating: r, oppRating: r }, m, async i => [{ score: { cp: 600 }, pv: [u] }, { score: { cp: -600 }, pv: ['g7g6'] }][i], e, {}, {})).k, 36)]; };
+  assert.equal(await run(take, 1500), 'best'); assert.equal(await run(take, 700), 'great'); assert.equal(await run(quiet, 1500), 'great');
+});
