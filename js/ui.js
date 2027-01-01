@@ -5,6 +5,8 @@ import { classifyDeep } from './quiet.js';
 import { MARKS } from './marks.js';
 import { cleanPgn, play, uciOf, winPct, NAME } from './core.js';
 import { lesson } from './ideas.js';
+import { coachFace } from './faces.js';
+import { brief } from './says.js';
 import { arrive, hold, drop as letGo, settle } from './motion.js';
 
 const $ = s => document.querySelector(s), main = $('#main');
@@ -62,10 +64,14 @@ export const show = (...kids) => { main.classList.remove('solo', 'fit'); main.re
 export const showFit = (...kids) => { show(...kids); main.classList.add('fit'); scrollTo(0, 0); };
 
 // ---------- the coach ----------
-const MOUTH = { good: 'M20 36q8 7 16 0', bad: 'M21 38q7-4 14 0', '': 'M21 36.500h14' };
-const face = tone => { const w = h('span', { class: 'coach', 'aria-hidden': 'true' }); w.innerHTML = `<svg viewBox="0 0 56 56" width="52" height="52"><rect width="56" height="56" rx="28" fill="#2f5a41"/><path d="M10 56c1-9 9-12 18-12s17 3 18 12z" fill="#d3d8bf"/><circle cx="28" cy="28" r="15" fill="#e9c4a0"/><path d="M12 25c0-11 7-16 16-16s16 5 16 16c-5-5-10-6-16-6s-11 1-16 6z" fill="#3a2a20"/><g fill="none" stroke="#1b2a21" stroke-width="1.8" stroke-linecap="round"><circle cx="22" cy="28" r="4.200"/><circle cx="34" cy="28" r="4.200"/><path d="M26.200 28h3.600"/><path d="${MOUTH[tone] || MOUTH['']}"/></g><g class="eyes" fill="#1b2a21"><circle cx="22" cy="28" r="1.500"/><circle cx="34" cy="28" r="1.500"/></g><g class="brow" fill="none" stroke="#3a2a20" stroke-width="1.700" stroke-linecap="round"><path d="${tone === 'bad' ? 'M18.500 21.200l6 1.500M37.500 21.200l-6 1.500' : tone === 'good' ? 'M18.500 21.500q3-2 6 0M31.500 21.500q3-2 6 0' : 'M19 21.800h5M32 21.800h5'}"/></g><path d="M25 47l3 3 3-3 1 6h-8z" fill="#8ccb9c"/></svg>`; return w; };
-// head: a few words, body: what the coach says, small: a side note
-export const talk = (head, body, { tone = '', small, extra } = {}) => h('div', { class: 'talk ' + tone }, face(tone), h('div', { class: 'bubble', 'aria-live': 'polite' }, head && h('p', { class: 'ask' }, head), body && h('p', {}, body), small && h('p', { class: 'small quiet' }, small), extra));
+// He looks at the board while he thinks; otherwise his face follows the answer.
+const mood = (tone, body) => tone || (/^(Let me (check|look)|They are thinking)|is thinking…$/.test(body || '') ? 'think' : '');
+let full = false; export const setWords = v => { full = v === 'full'; };             // Settings: short or complete explanations
+// head: a few words, body: what the coach says, small: a side note, more: the complete text behind a short one
+export const talk = (head, body, { tone = '', small, extra, long, big } = {}) => {
+  const less = long && !full ? brief(body) : body, p = body && h('p', {}, less), more = less !== body && h('button', { class: 'link more', onclick: () => { p.textContent = body; } }, 'Tell me more'); if (more) p.append(' ', more);
+  return h('div', { class: 'talk ' + tone + (big ? ' large' : '') }, coachFace(mood(tone, body), big ? 0 : 60), h('div', { class: 'bubble', 'aria-live': 'polite' }, head && h('p', { class: 'ask' }, head), p, small && h('p', { class: 'small quiet' }, small), extra));
+};
 export const acts = (...b) => h('div', { class: 'acts' }, b);
 
 // A knight's arrow turns the corner like the knight does: two squares, then one.
@@ -112,8 +118,8 @@ export const after = (fen, uci) => { const c = new Chess(fen); play(c, uci); ret
 // A drop-down: the button shows what you have now, tapping it opens the others underneath.
 // list: [id, name, a few words]. art(id): the picture. host: what listens for a tap elsewhere.
 export function drop({ label, list, art, now, pick, host = document }) {
-  const words = ([, name, about]) => h('span', about ? { class: 'who' } : {}, about ? [h('strong', {}, name), h('span', {}, about)] : name), cur = h('button', { class: 'cur', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: () => toggle() }), menu = h('div', { class: 'menu', role: 'listbox', 'aria-label': label, hidden: true }), box = h('div', { class: 'drop' }, cur, menu);
-  const draw = () => { const x = list.find(x => x[0] === now()); cur.replaceChildren(art(x[0]), words(x), h('i', { class: 'chev', 'aria-hidden': 'true' })); cur.setAttribute('aria-label', `${label}: ${x[1]}. Change`); for (const b of menu.children) b.setAttribute('aria-selected', String(b.dataset.id === x[0])); };
+  const words = ([, name, about, lv]) => [h('span', about ? { class: 'who' } : {}, about ? [h('strong', {}, name), h('span', {}, about)] : name), lv ? h('b', { class: 'lv num' }, lv) : null].filter(Boolean), cur = h('button', { class: 'cur', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: () => toggle() }), menu = h('div', { class: 'menu', role: 'listbox', 'aria-label': label, hidden: true }), box = h('div', { class: 'drop' }, cur, menu);
+  const draw = () => { const x = list.find(x => x[0] === now()); cur.replaceChildren(art(x[0]), ...words(x), h('i', { class: 'chev', 'aria-hidden': 'true' })); cur.setAttribute('aria-label', `${label}: ${x[1]}. Change`); for (const b of menu.children) b.setAttribute('aria-selected', String(b.dataset.id === x[0])); };
   const out = e => { if (!box.isConnected || !box.contains(e.target)) toggle(false); };
   const toggle = (open = menu.hidden) => {
     if (open && !menu.childElementCount) menu.append(...list.map(x => h('button', { role: 'option', 'data-id': x[0], onclick: () => { pick(x[0]); toggle(false); cur.focus({ preventScroll: true }); } }, art(x[0]), words(x))));
@@ -218,7 +224,7 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
   const back = o => { stop(); main0 = null; t = o.t; k = o.k; intro = null; paint(); };
   const told = () => {                              // what the coach says at this point of the line
     const yours = (k - 1) % 2 === 0, san = t.sans[k - 1], tone = t.kind;
-    if (k === t.key) return talk(t.cap, t.say, { tone });
+    if (k === t.key) return talk(t.cap, t.say, { tone, long: true });
     if (!k) return talk(preview ? 'What can happen next' : intro || (t.kind === 'bad' ? `Let's look at ${t.label}` : `Try ${t.label}`), aside && intro ? aside : quest && hidden && t.said && t.kind === 'bad' ? `${t.cap}. Watch the board.` : 'Watch the board.', { tone });
     const takes = san.includes('x'), who = yours ? 'You' : 'They';
     return talk(preview ? 'What can happen next' : k < t.key && intro ? intro : null, k === 1 ? `${yours ? 'You' : 'They'} ${takes ? 'take' : 'play'} ${san}.` : yours ? `Your best reply is ${san}.` : `They could ${takes ? 'take' : 'play'} ${san}${san.endsWith('#') ? '. Checkmate' : ''}.`, { tone, small: canTry() ? 'Do you want to play another move here? Move the piece.' : null });
@@ -228,7 +234,7 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
   const still = () => {
     stop(); preview = false; main0 = null; b.el.classList.remove('whatif'); const bad = t.kind === 'bad', here = Math.min(1, t.mv.length), now = t.show && t.key === 1, next = t.mv[1];
     b.set(t.fens[here], { last: here ? sq2(t.mv[0]) : undefined, hit: now || (t.show && !t.show.step) ? t.show.hit : [], arrows: !bad ? [] : now && t.show.arrows?.length ? t.show.arrows.map(a => [a, 'red']) : next ? [[next, 'red']] : [] });
-    box.replaceChildren(talk(intro || (bad ? `${t.label}?` : t.label), t.said ? `${t.say}` : bad ? 'This is a mistake, but the problem comes a few moves later.' : t.cap, { tone: t.kind }), note || '',
+    box.replaceChildren(talk(intro || (bad ? `${t.label}?` : t.label), t.said ? `${t.say}` : bad ? 'This is a mistake, but the problem comes a few moves later.' : t.cap, { tone: t.kind, long: true }), note || '',
       acts(t.mv.length > 1 ? h('button', { onclick: () => { preview = true; b.el.classList.add('whatif'); run(t); } }, 'Show why') : null, row()));
   };
   const paint = () => {
@@ -258,6 +264,6 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
   // Always from the first position, also when the device has animations switched off: pieces then jump instead of glide.
   const run = (x, from = 0) => { stop(); t = x; k = Math.min(from, x.key); paint(); const go = () => { if (k >= t.key || !box.isConnected) return; if (document.querySelector('dialog[open]')) { timer = setTimeout(go, 600); return; } k++; paint(); timer = setTimeout(go, canTry() ? 2200 : 1000); }; if (k < t.key) timer = setTimeout(go, from ? 1000 : 1600); };
   if (live) still(); else if (auto) run(t);                               // straight away, so nothing flickers between moves
-  else { paint(); b.set(t.fens[0], { arrows: spec.tabs.map(x => [x.mv[0], x.kind === 'bad' ? 'red' : 'green']) }); box.querySelector('.talk').replaceWith(talk(t.cap, t.say, { tone: t.kind })); }
+  else { paint(); b.set(t.fens[0], { arrows: spec.tabs.map(x => [x.mv[0], x.kind === 'bad' ? 'red' : 'green']) }); box.querySelector('.talk').replaceWith(talk(t.cap, t.say, { tone: t.kind, long: true })); }
   return box;
 }

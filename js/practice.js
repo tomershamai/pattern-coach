@@ -16,7 +16,8 @@ export const NETS = [1100, 1300, 1500, 1700, 1900];
 // Chosen characters: network and how scattered its choices are. Strength was checked by letting each play itself (costly moves per 100).
 // Third: how often a character looks again for a blunder before moving. Fourth: how unlikely a move may be.
 // Fifth: how much a move may lose when it looks again, in win-chance points. Sixth: how long it looks.
-export const CAST = { pip: [1100, 2.2, 0, .07], dana: [1100, 1.25, 0], omri: [1300, .8, 0], noa: [1500, .6, .25], viktor: [1700, .4, .75], stone: [1900, .3, 1, .12, 4], tangle: [1900, .3, 1, .12, 1.5, 120000] };
+export const CAST = { pip: [1100, 2.2, 0, .07], dana: [1100, 1.25, 0], omri: [1300, .8, 0], noa: [1500, .5, .66], viktor: [1700, .35, .88], stone: [1900, .3, 1, .12, 4], tangle: [1900, .3, 1, .12, 1.5, 120000],
+  plume: [1100, 1.7, 0, .1], pepper: [1100, 1, .05], button: [1300, .65, .34], salt: [1700, .5, .7], bolt: [1900, .35, .95, .12, 5] };
 // Keeps the human-like choices that lose nothing. Above 1900 there is no network of human moves, so stronger players are made this way.
 export async function careful(people, fen, engine, tol = 8, nodes = 30000) {
   const v = await engine.moves(fen, 24, nodes), top = v.length ? winPct(v[0].score) : 0, ok = new Set(v.filter(x => top - winPct(x.score) < tol).map(x => x.uci)), k = people.filter(m => ok.has(m.uci));

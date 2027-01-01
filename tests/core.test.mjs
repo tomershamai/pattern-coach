@@ -378,3 +378,33 @@ test('progress: getting back to normal without training is not called a success'
   const normal = [...old, ...Array.from({ length: 20 }, (_, i) => gm(40 + i, ...(i < 6 ? ['walked_into_tactic'] : [])))], real = [...old, ...Array.from({ length: 30 }, (_, i) => gm(40 + i, ...(i < 2 ? ['walked_into_tactic'] : [])))];
   assert.ok(!progress(f, normal, undefined, 1400).cleared); assert.ok(progress(f, real, undefined, 1400).cleared); assert.ok(!proof(f.baseline, normal, f.pattern, 30, 1400).sure); assert.ok(proof(f.baseline, real, f.pattern, 30, 1400).sure);
 });
+import { brief, react, hello, LIMIT as WORDS } from '../js/says.js';
+import { pack, unpack, merge, letter, facts } from '../js/share.js';
+test('coach: short explanations keep the reason and lose only the extras', () => {
+  const t = 'Nxd3+ is a fork: the knight attacks your king on c1 and bishop on c5 at the same time. You must answer the check first, so the bishop is lost.';
+  assert.equal(brief(t), 'Nxd3+ is a fork: the knight attacks your king and bishop at the same time.');
+  assert.equal(brief('Your queen on d6 was protecting the pawn on e5. After it moved, the pawn lost this protection. You lose the pawn on e5, because nothing protects it.'), 'Your queen no longer protects the pawn on e5.');
+  assert.equal(brief('b3 does not help your position. Your chance to win goes from 28% to 16%. This was a good moment for a trade.'), 'b3 does not help your position. This was a good moment for a trade.');
+  assert.equal(brief('Rxa5 wins the bishop, because nothing protects it.'), 'Rxa5 wins the bishop, because nothing protects it.');
+  assert.equal(brief('It also keeps your knight on f3 protected. Your chance to win stays 52%. After Qa4, it is 13%.'), 'It keeps your knight on f3 protected.');
+  assert.ok(brief('The next moves are Qxc8 Bxc8. ' + t).split(' ').length <= WORDS + 2); assert.equal(brief(null), null);
+});
+test('coach: the first word always says right or wrong', () => {
+  for (let n = 0; n < 9; n++) for (let run = 0; run < 6; run++) for (const own of [true, false]) { assert.match(react(true, { n, run, own }), /^Correct/); assert.match(react(false, { n, miss: run, own }), /^Not correct/); }
+  assert.match(react(true, { run: 4 }), /4 in a row/); assert.match(hello({ hour: 9, trained: 0, goal: 4, fresh: { n: 2, clean: 2 } }), /Great work/); assert.match(hello({ hour: 9, trained: 0, goal: 4, fresh: { n: 2, clean: 1 } }), /Remember/);
+});
+test('two devices: progress survives the trip, nothing is lost, and twice changes nothing', async () => {
+  const a = { items: [{ id: 'x', last: 5, step: 2 }, { id: 'y', last: 1 }], kv: { log: { '2027-01-01': { train: 10 } }, openings: { 'italian:0': { ok: 2 } }, practice: { italian: { n: 3, seen: { p: 'ok' } } }, focus: { focus: { pattern: 'hung_piece', since: 50, baseline: {} }, cleared: [] } } };
+  const b = { app: 'pattern-coach', user: 'Player', level: 900, items: [{ id: 'x', last: 9, step: 3 }, { id: 'z', last: 2 }], kv: { log: { '2027-01-01': { train: 4, game: 1 }, '2027-01-02': { train: 10 } }, openings: { 'italian:0': { ok: 1 }, 'scotch:0': { ok: 0 } }, practice: { italian: { n: 1, seen: { q: 'bad' } } }, focus: { focus: { pattern: 'hung_piece', since: 20, baseline: {} }, cleared: [{ pattern: 'bad_trade', at: 3 }] } } };
+  const code = await pack(b), back = await unpack(`Here it is:\n${code.slice(0, 40)}\n${code.slice(40)} bye`); assert.deepEqual(back, b); await assert.rejects(unpack(code.slice(0, -9)), /not complete/); await assert.rejects(unpack('hello'), /not a progress code/);
+  const m = merge(a, back); assert.equal(m.items.length, 3); assert.equal(m.items.find(x => x.id === 'x').step, 3); assert.deepEqual(m.kv.log['2027-01-01'], { train: 10, game: 1 }); assert.equal(m.kv.openings['italian:0'].ok, 2); assert.ok(m.kv.openings['scotch:0']); assert.deepEqual(m.kv.practice.italian, { n: 3, seen: { p: 'ok', q: 'bad' } }); assert.equal(m.kv.focus.focus.since, 20); assert.equal(m.kv.focus.cleared.length, 1); assert.equal(m.news.answers, 2);
+  const again = merge(m, back); assert.deepEqual(again.kv, m.kv); assert.equal(again.news.answers, 0);
+});
+test('opinion: the letter holds only what the player sees', () => {
+  const t = letter({ answers: { useful: 'Yes' }, text: ' Nice ', facts: facts({ log: { a: { train: 5, right: 3 } }, rating: 437, version: 43, phone: true }) }); assert.match(t, /Does the app help you\? Yes/); assert.match(t, /"Nice"/); assert.match(t, /rating about 450, used on 1 day, 5 questions, 3 right/); assert.doesNotMatch(t, /miss it/);
+});
+test('opponents: twelve, from weak to strong, each with a story, a small and a big picture', async () => {
+  const { poster, coachFace } = await import('../js/faces.js'); globalThis.requestAnimationFrame = f => f(); globalThis.document = { createElement: () => ({ setAttribute() {}, dataset: {} }) };
+  assert.equal(BOTS.length, 12); BOTS.forEach((b, i) => { assert.ok(!i || b.level > BOTS[i - 1].level, b.name); assert.ok(b.about && b.win && b.lose); for (const el of [portrait(b.id), poster(b.id)]) { assert.match(el.innerHTML, /<path/); assert.doesNotMatch(el.innerHTML, /[~@^]|undefined/); } });
+  assert.equal(coachFace('good').dataset.mood, 'warm'); const el = coachFace('bad'); assert.match(el.innerHTML, /m-warm/); assert.match(el.innerHTML, /m-sad/); assert.equal(el.dataset.mood, 'sad'); delete globalThis.document; delete globalThis.requestAnimationFrame;
+});

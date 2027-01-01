@@ -1,16 +1,34 @@
 // Bots that make human-sized mistakes. Stockfish scores the moves; the level decides how often,
-// and how badly, the bot goes wrong. `rate` is measured: costly moves per 100 when playing itself.
+// and how badly, the bot goes wrong.
 import { Chess } from '../vendor/chess.js';
 import { winPct, play, VAL } from './core.js';
 
+// level: about which Chess.com rating it plays like (measured, see docs/FINDINGS.md). about, win, lose: only for fun. They all simply play like people of their level.
 export const BOTS = [
-  { id: 'pip', name: 'Crumb', about: 'New to chess. Makes many mistakes', temp: 12, slip: .38, rate: 19 },
-  { id: 'dana', name: 'Waffles', about: 'Plays like many beginners', temp: 8, slip: .24, rate: 11 },
-  { id: 'omri', name: 'Moss', about: 'A little more careful', temp: 6, slip: .14, rate: 9 },
-  { id: 'noa', name: 'Swipe', about: 'Sees many of your mistakes', temp: 4, slip: .06, rate: 7.7 },
-  { id: 'viktor', name: 'Madame Quill', about: 'Makes few mistakes', temp: 2, slip: .015, rate: 3.5 },
-  { id: 'stone', name: 'Gravel', about: 'Almost never gives away a piece', temp: 0, slip: 0 },
-  { id: 'tangle', name: 'Tangle', about: 'The strongest one. Plays eight games at the same time', temp: 0, slip: 0 },
+  { id: 'pip', name: 'Root', level: 100, about: '300 years old, and still working on his first branch.',
+    win: 'Slowly, slowly.', lose: 'I will grow from this.', temp: 12, slip: .38 },
+  { id: 'plume', name: 'Thorn', level: 250, about: 'She accepts roses. She never accepts a draw.',
+    win: 'Every rose has one.', lose: 'Take a rose, and leave.', temp: 10, slip: .3 },
+  { id: 'dana', name: 'Tomb', level: 400, about: 'Slept for a thousand years. Nobody told him how far the queen can move now.',
+    win: 'Now I can rest again.', lose: 'Wake me in a thousand years.', temp: 8, slip: .24 },
+  { id: 'pepper', name: 'Ember', level: 550, about: 'Somebody once asked him to play a quiet game. The table is gone.',
+    win: 'You came too close to the fire.', lose: 'I burned out.', temp: 7, slip: .18 },
+  { id: 'omri', name: 'Bone', level: 700, about: 'He has no skin in the game, and he still hates losing.',
+    win: 'I felt that in my bones.', lose: 'It is fine. I was dead before.', temp: 6, slip: .14 },
+  { id: 'button', name: 'Iron', level: 850, about: 'Went into his castle in 1342. Has not come out since.',
+    win: 'The castle stands.', lose: 'So that is where the hole was.', temp: 5, slip: .1 },
+  { id: 'noa', name: 'Gorgon', level: 1000, about: 'Her last opponent is still thinking. He is a statue now.',
+    win: 'Do not look so petrified.', lose: 'You looked me in the eye. Respect.', temp: 4, slip: .06 },
+  { id: 'salt', name: 'Axe', level: 1150, about: 'If he can chop it, he chops it. He thinks about it later.',
+    win: 'A clean cut.', lose: 'I chopped the wrong thing again.', temp: 3, slip: .04 },
+  { id: 'viktor', name: 'Oracle', level: 1350, about: 'Knew that you would choose this opponent. Will not say how it ends.',
+    win: 'I saw this coming.', lose: 'I saw this coming too.', temp: 2, slip: .015 },
+  { id: 'bolt', name: 'Tide', level: 1450, about: 'Went down to find one lost pawn. That was ninety years ago.',
+    win: 'You were out of your depth.', lose: 'The water goes back. For now.', temp: 1, slip: 0 },
+  { id: 'stone', name: 'Gravel', level: 1650, about: 'Once thought about a move for 900 years. It was not even a good one.',
+    win: 'That was quick. Only one evening.', lose: 'Good. Something to remember for a while.', temp: 0, slip: 0 },
+  { id: 'tangle', name: 'Void', level: 1950, about: 'Nobody knows who is inside. The pieces it takes are never found.',
+    win: 'Nothing is left.', lose: 'Impossible. Something came back out.', temp: 0, slip: 0 },
 ];
 export const epd = fen => fen.split(' ').slice(0, 4).join(' ');
 // Winning chances, plus a little for raw material so a won game still gets finished.

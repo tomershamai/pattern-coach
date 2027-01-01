@@ -5,9 +5,9 @@ import { cleanPgn, play, uciOf, winPct, threatened, seeSquare, NAME, PATTERNS, d
 import { guess, loadNet } from './human.js';
 import { CAST, person } from './practice.js';
 import { BOTS, botMove, epd } from './bot.js';
-import { portrait } from './faces.js';
+import { portrait, poster } from './faces.js';
 import { askKind, shouldAsk } from './pace.js';
-import { h, plural, show, showFit, board, mini, drop, sq2, demo, fromEvent, after, talk, acts, MISSED, once, taken, cheer, flash } from './ui.js';
+import { h, plural, show, showFit, board, mini, sq2, iconBtn, demo, fromEvent, after, talk, acts, MISSED, once, taken, cheer, flash } from './ui.js';
 
 let run = 0, B = null;                      // `run` changes whenever the screen is left, so late answers are dropped
 export const leavePlay = () => { run++; };
@@ -26,11 +26,8 @@ export async function second(eng, fen, u, limit) {
   const ev = { fen, uci: u, loss: Math.round(loss), best: { score: best.score, pv: best.pv }, reply: { score: rep.score, pv: rep.pv }, ...await classifyDeep(fen, u, best, rep, eng, true) }, d = fromEvent(ev), tab = d.tabs[0];
   return { ev, d, tab, clear: tab.said && !tab.soft || loss >= 25 };                          // clear: there is something concrete to say
 }
-export const partner = ctx => BOTS.find(b => b.id === ctx.S.set.partner) || closest(ctx.analysed(ctx.scoped()).slice(-30)) || BOTS[1];
-export function closest(games) {
-  let n = 0, m = 0; for (const g of games) { n += g.analysis.events.length; m += g.analysis.stats.moves; }
-  if (m < 200) return null; const r = 100 * n / m; return BOTS.filter(b => b.rate).sort((a, b) => Math.abs(a.rate - r) - Math.abs(b.rate - r))[0];
-}
+export const nearest = rating => rating ? [...BOTS].sort((a, b) => Math.abs(a.level - rating) - Math.abs(b.level - rating))[0] : null;
+export const partner = ctx => BOTS.find(b => b.id === ctx.S.set.partner) || nearest(ctx.rating()) || BOTS[2];
 
 // ---------- games you were winning ----------
 // The move that lost the advantage, newest first: { g, e, moves: up to that move, done }
@@ -52,8 +49,17 @@ async function wonList(ctx) {
   draw(); return box;
 }
 
+// The opponent as a big picture. The arrows go to the next one; "All opponents" shows everybody.
+function arena(now, pick, near) {
+  const box = h('div', { class: 'arena' }), at = () => BOTS.findIndex(b => b.id === now());
+  const choose = id => { pick(id); draw(); }, step = (d, t) => iconBtn(t, d < 0 ? 'back' : 'fwd', () => { const b = BOTS[at() + d]; if (b) { choose(b.id); box.querySelector(`[aria-label="${t}"]`)?.focus({ preventScroll: true }); } }, !BOTS[at() + d]);
+  const all = () => { const d = h('dialog', { class: 'breathe everybody', 'aria-label': 'All opponents', onclick: e => { if (e.target === d) d.close(); }, onclose: () => d.remove() }, h('h2', {}, 'All opponents'), h('ul', {}, BOTS.map(b => h('li', {}, h('button', { 'aria-pressed': String(b.id === now()), onclick: () => { choose(b.id); d.close(); } }, poster(b.id), h('span', { class: 'nm' }, h('strong', {}, b.name), h('b', { class: 'lv num' }, b.level)))))), h('button', { class: 'wide', onclick: () => d.close() }, 'Close')); document.body.append(d); d.showModal(); d.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' }); };
+  const draw = () => { const b = BOTS[at()]; box.replaceChildren(h('div', { class: 'stage' }, step(-1, 'Easier opponent'), poster(b.id), step(1, 'Harder opponent')), h('div', { class: 'story', 'aria-live': 'polite' }, h('p', { class: 'nm' }, h('strong', {}, b.name), h('b', { class: 'lv num' }, b.level), near === b ? h('span', { class: 'small quiet' }, 'your level') : null), h('p', {}, b.about), h('button', { class: 'link', onclick: all }, 'All opponents'))); };
+  draw(); return box;
+}
+
 export async function playHome(ctx) {
-  const { S } = ctx, my = ++run, saved = await S.store.get('play'), near = closest(ctx.analysed(ctx.scoped()).slice(-30)); if (my !== run) return;
+  const { S } = ctx, my = ++run, saved = await S.store.get('play'), near = nearest(ctx.rating()); if (my !== run) return;
   const wonBox = await wonList(ctx), topic = ctx.focus(); if (my !== run) return;
   const opt = { color: 'w', coach: true, ask: true, ...(await S.store.get('playopt')) }; if (my !== run) return;
   const keep = () => S.store.set('playopt', opt);
@@ -63,7 +69,8 @@ export async function playHome(ctx) {
   const asks = h('div', { hidden: !opt.coach }, h('span', { class: 'lab' }, 'Coach asks questions'), seg('ask', [[true, 'On'], [false, 'Off']]), h('p', { class: 'small quiet', style: 'margin:8px 0 0' }, askKind(topic) === 'chance' ? 'Sometimes the coach asks if you can win a piece. This helps you see your chances in real games.' : 'Sometimes the coach asks if your move is safe, before the move counts. This helps you check your moves in real games.'));
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Play'),
     saved?.moves?.length ? h('button', { class: 'main wide', style: 'margin-bottom:18px', onclick: () => playFrom(ctx, saved) }, `Continue against ${BOTS.find(b => b.id === saved.bot)?.name}`) : null,
-    h('div', { class: 'opts foe' }, h('span', { class: 'lab' }, 'Your opponent'), drop({ label: 'Your opponent', list: BOTS.map(b => [b.id, b.name + (near === b ? ' (your level)' : ''), b.about]), art: id => portrait(id, 48), now: () => foe, pick: id => { foe = opt.bot = id; keep(); ready(id); } }),
+    h('div', { class: 'opts foe' }, h('span', { class: 'lab' }, 'Your opponent'), arena(() => foe, id => { foe = opt.bot = id; keep(); ready(id); }, near),
+      h('p', { class: 'small quiet', style: 'margin:8px 0 0' }, 'The number is about the Chess.com rating of each opponent.'),
       h('button', { class: (saved?.moves?.length ? '' : 'main ') + 'wide', style: 'margin-top:12px', onclick: () => playFrom(ctx, { bot: foe, coach: opt.coach, ask: opt.ask, color: opt.color === 'r' ? 'wb'[Math.floor(Math.random() * 2)] : opt.color, moves: [], events: [] }) }, 'Start a new game')),
     h('div', { class: 'opts' }, h('div', {}, h('span', { class: 'lab' }, 'Coach'), seg('coach', [[true, 'On'], [false, 'Off']])), asks, h('div', {}, h('span', { class: 'lab' }, 'You play'), seg('color', [['w', 'White'], ['b', 'Black'], ['r', 'Random']]))),
     wonBox));
@@ -73,7 +80,7 @@ export async function playHome(ctx) {
 const human = async (bot, moves, fen, eng) => person(bot.id, guess(await loadNet(CAST[bot.id][0]), moves), fen, eng);
 
 export async function playFrom(ctx, game) {
-  const { S } = ctx, my = ++run, live = () => my === run, eng = ctx.engine(), bot = BOTS.find(b => b.id === game.bot) || BOTS[1], me = game.color;
+  const { S } = ctx, my = ++run, live = () => my === run, eng = ctx.engine(), bot = BOTS.find(b => b.id === game.bot) || BOTS[2], me = game.color;
   const P = { events: [], ...game, moves: [...game.moves] }, ch = new Chess(); P.moves.forEach(u => play(ch, u));
   const b = board(ch.fen(), { color: me, live: true }), side = h('div', { class: 'under' }), name = h('p', { class: 'opp' }), mat = h('div', { class: 'matbox' });
   showFit(h('div', { class: 'split' }, h('div', { class: 'left' }, name, b.el, mat), side)); const count = () => mat.replaceChildren(taken(ch.fen(), me));
@@ -82,7 +89,7 @@ export async function playFrom(ctx, game) {
   const asked = right => { since = 0; stat.n++; if (right) stat.ok++; log = [...log, right].slice(-40); S.store.set('asks', log); };
   let book = null, ref = null; loadBook().then(x => { book = x; title(); }).catch(() => {});
   const openingName = () => { if (!book) return ''; const c = new Chess(); let n = ''; for (const u of P.moves.slice(0, 14)) { play(c, u); n = book.names[epd(c.fen())] || n; } return n.replace(/Defense/g, 'Defence'); };
-  const title = () => { count(); name.classList.toggle('thinks', ch.turn() !== me && !ch.isGameOver()); name.replaceChildren(h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name)), h('span', { class: 'quiet small' }, openingName()), P.moves.length > 1 ? h('button', { class: 'link small', onclick: movesBox }, 'Moves') : ''); };
+  const title = () => { count(); name.classList.toggle('thinks', ch.turn() !== me && !ch.isGameOver()); name.replaceChildren(h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name), h('span', { class: 'lv num' }, bot.level)), h('span', { class: 'quiet small' }, openingName()), P.moves.length > 1 ? h('button', { class: 'link small', onclick: movesBox }, 'Moves') : ''); };
   function movesBox() { const l = ch.history(), d = h('dialog', { class: 'breathe movebox', 'aria-label': 'Moves', onclick: e => { if (e.target === d) d.close(); }, onclose: () => d.remove() }, h('h2', {}, 'Moves'), h('ol', {}, Array.from({ length: Math.ceil(l.length / 2) }, (_, i) => h('li', {}, h('span', {}, l[2 * i]), h('span', {}, l[2 * i + 1] || '')))), h('button', { class: 'main wide', onclick: () => d.close() }, 'Close')); document.body.append(d); d.showModal(); d.querySelector('ol').scrollTop = 1e6; }
   const save = () => S.store.set('play', { bot: bot.id, color: me, coach: P.coach, ask: P.ask, moves: P.moves, events: P.events, base, won: P.won });
   const last = () => P.moves.length ? sq2(P.moves.at(-1)) : undefined;
@@ -97,6 +104,7 @@ export async function playFrom(ctx, game) {
     const ev = P.events, kept = ev.filter(e => !e.back).length;
     tools(talk(P.won && mated ? 'This time you won it!' : text, (why ? why + ' ' : '') + (ev.length ? `You made ${plural(ev.length, 'big mistake')}${ev.length > kept ? ` and took back ${ev.length - kept}` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Do you want to play again?' : P.coach ? 'No big mistakes. Well played.' : 'Next time, turn the coach on. Then I will show you your big mistakes.') + checks, { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
       acts(P.moves.length > 9 ? btn('Look back at the game', () => ctx.review(record()), 'main') : P.moves.length > 1 ? btn('Replay', () => ctx.replay(record(), P.moves.length)) : null, P.won ? mated ? null : btn('Try again', () => playFrom(ctx, { ...P, moves: P.moves.slice(0, base), events: [] })) : btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, ask: P.ask, moves: [], events: [] })), btn(P.won ? 'More games' : 'Other bots', () => ctx.go('play'))));
+    const line = resigned || ch.isCheckmate() && ch.turn() === me ? bot.win : mated ? bot.lose : null; if (line) side.querySelector('.bubble')?.append(h('p', { class: 'small quiet says' }, `${bot.name}: "${line}"`));
   }
   const record = () => ({ opponent: bot.name, color: me, pgn: ch.pgn(), analysis: { events: P.events }, back: () => ctx.go('play'), result: ch.isCheckmate() ? ch.turn() === me ? 'loss' : 'win' : ch.isGameOver() ? 'draw' : null });
   function over() {

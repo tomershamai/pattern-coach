@@ -161,3 +161,12 @@ Did not help: a small model of human moves, to guess Best or Great (14,000 moves
 - The main mistake is the same for most players, also at 200 and at 1900. That is true, not a fault of the sorting. What can differ honestly: a habit that is clearly above the level (at 85% certainty it came back 1.4 to 1.5 times as often as normal in other games; at 75% it did not hold up), the weakest skill, the kind of tactic, and the lesson that fits the rating.
 - A chosen mistake gets rarer by itself. 30 players who never trained, 60 tries: "clearly less often" was said 11 times with the raw number, 3 times after correcting for the choice, and a mistake was called beaten 11 times before and once after.
 - Explanations that name a concrete win, loss or threat: 52 to 61% before, 66 to 75% now (five players, 588 mistakes). Another 21 to 30% only say how much the chance to win changes.
+
+## 17. How strong the opponents are (version 43)
+Each opponent played 20 to 30 games against the next stronger one. Strength was fitted to all results together.
+The scale is fixed at Tomb, whose choices fitted 958 moves of real opponents rated 340 to 430 best, so it is called 400. The other levels follow from the results and are rounded.
+Expect an error of about 150 to 200 points: few games per pair, and bots that play each other are not people. Ember, Iron and Gorgon were moved a little after the measurement to close gaps, so their numbers are estimates.
+Nobody has a playing habit. They choose among the moves that people of their level play; the stronger ones also check for blunders. The stories are only for fun.
+
+## 18. Shorter explanations (version 43)
+On 2377 explanations from real games: the middle one went from 21 words to 10 or 11, and the longest from 52 to 18. The complete text is behind "Tell me more".

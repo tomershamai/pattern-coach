@@ -24,7 +24,7 @@ export async function practise(ctx, course, back) {
   let helped = false, noted = false, booked = 0, off = null, mineAfter = 0, ref = null, prev = null, net = null;
   const on = () => b.el.isConnected, last = () => moves.length ? sq2(moves.at(-1)) : undefined, said = (...x) => side.replaceChildren(...x.filter(Boolean));
   const btn = (t, f, c) => h('button', { onclick: f, class: c }, t), inStart = () => moves.length < start.length;
-  showFit(h('div', { class: 'top' }, h('button', { class: 'link', onclick: back }, 'Back'), h('span', { class: 'mid' }, course.name), foe ? h('span', { class: 'vs small', title: foe.name }, portrait(foe.id, 28), foe.name) : h('span', { class: 'quiet small' }, lv.rating ? `Plays like ${lv.rating}` : '')), h('div', { class: 'split' }, h('div', { class: 'left' }, b.el, mat), side)); count();
+  showFit(h('div', { class: 'top' }, h('button', { class: 'link', onclick: back }, 'Back'), h('span', { class: 'mid' }, course.name), foe ? h('span', { class: 'vs small', title: foe.name }, portrait(foe.id, 28), foe.name, h('span', { class: 'lv num' }, foe.level)) : h('span', { class: 'quiet small' }, lv.rating ? `Plays like ${lv.rating}` : '')), h('div', { class: 'split' }, h('div', { class: 'left' }, b.el, mat), side)); count();
   const getting = loadNet(lv.net).then(n => { net = n; }, () => {});
 
   // ---------- them ----------
