@@ -78,13 +78,15 @@ export function tells(fen, uci, mine) {
   const done = (text, x = {}) => ({ text, ...out, ...x });
   if (a.isCheckmate()) return done('Checkmate.');
   // Real threats only: the piece could actually be won if it stayed there.
-  const f = flipTurn(a.fen()), F = f && new Chess(f), risk = F ? a.board().flat().filter(p => p && p.color === O && p.type !== 'k' && seeSquare(F, p.square) >= 1 && seeSquare(b, p.square) < 1).sort((x, y) => VAL[y.type] - VAL[x.type]) : [];
+  // Out of check, old captures become possible again: then only the piece that moved makes a new threat.
+  const f = flipTurn(a.fen()), F = f && new Chess(f), checked = b.inCheck(), byMe = s => !checked || F.moves({ verbose: true }).some(x => x.from === m.to && x.to === s), risk = F ? a.board().flat().filter(p => p && p.color === O && p.type !== 'k' && seeSquare(F, p.square) >= 1 && seeSquare(b, p.square) < 1 && byMe(p.square)).sort((x, y) => VAL[y.type] - VAL[x.type]) : [];
   const names = list(risk.slice(0, 2).map(p => `${op} ${NAME[p.type]} on ${p.square}`)), show = { hit: risk.slice(0, 2).map(p => p.square), threat: risk.length > 0 };
   const loose = seeSquare(a, m.to) >= 1;                                         // the piece that moved can itself be taken
   if (a.inCheck()) return done(risk.length ? `Check, and it attacks ${names}.` : loose ? 'Check.' : `Check. ${mine ? 'They' : 'You'} must answer it.`, { ...show, threat: true });
   if (m.piece === 'k' && !/^O-O/.test(m.san) && Number(fen.split(' ')[5]) <= 12 && fen.split(' ')[2].split('').some(x => x !== '-' && (x === x.toUpperCase()) === (me === 'w'))) return done(`${mine ? 'Your' : 'Their'} king moved, so ${mine ? 'you' : 'they'} can't castle any more.`);
   if (m.captured) return done(`It takes ${op} ${NAME[m.captured]}${m.isEnPassant?.() || m.flags.includes('e') ? ' with the special pawn move called en passant' : ` on ${m.to}`}${risk.length ? `, and now attacks ${names}` : ''}.`, { ...show, took: true });
   if (risk.length) return done(`It attacks ${names}.`, { ...show, arrows: [] });
+  if (checked) return done(m.piece === 'k' ? `${mine ? 'Your' : 'Their'} king moves out of check.` : 'It blocks the check.');
   if (/^O-O/.test(m.san)) return done(mine ? 'Your king is safer now, and your rook can join the game.' : 'Their king is safer now, and their rook can join the game.');
   const was = flipTurn(fen); if (was && seeSquare(new Chess(was), m.from) >= 1 && !loose) return done(`${mine ? 'Your' : 'Their'} ${NAME[m.piece]} moves away from danger.`);
   const guards = b.board().flat().filter(p => p && p.color === me && !'k'.includes(p.type) && p.square !== m.from && seeSquare(new Chess(flipTurn(fen) || fen), p.square) >= 1 && flipTurn(fen) && seeSquare(a, p.square) < 1);

@@ -95,13 +95,13 @@ function learn(ctx, c, { guided = true, only = null } = {}) {
       if (!k) say(guided ? 'Follow the arrows' : 'Play without arrows', guided ? c.idea : 'They choose the variation. Find your answers.'); return theirs();
     }
     let shown = guided;
-    const ask = () => {
-      say(shown ? s.why : 'Your move', shown ? s.san : k ? `They played ${st[k - 1].san}.` : 'Start the opening.');
+    const ask = (head, body) => {
+      head ? say(head, body) : say(shown ? s.why : 'Your move', shown ? s.san : k ? `They played ${st[k - 1].san}.` : 'Start the opening.');
       b.set(s.fen, { last: last(), arrows: shown ? [[s.uci, 'green']] : [], onMove: u => {
         if (u !== s.uci && !guided) { const j = T.order.find(x => shared(c, x, i) >= k && steps(c, x)[k]?.uci === u); if (j !== undefined) { i = j; st = steps(c, i); } }   // another move of this opening: follow it
         const t = st[k]; if (u === t.uci) { k++; b.set(t.after, { last: sq2(t.uci) }); say(t.why, t.san, 'ok'); return wait(step, guided ? 700 : 520); }
         const san = play(new Chess(s.fen), u).san;
-        if (alsoRight(c, s.fen, u)) { ask(); return say(`${san} is also good`, 'But here we play another move. Try again.'); }
+        if (alsoRight(c, s.fen, u)) return ask(`${san} is also good`, 'But here we play another move. Try again.');
         if (!shown) miss++; shown = true; ask(); say(s.why, `Not ${san}. Play ${s.san}.`, 'no');
       } });
       if (!shown) side.append(acts(h('button', { onclick: () => { miss++; shown = true; ask(); } }, 'Show me')));
@@ -118,8 +118,9 @@ function learn(ctx, c, { guided = true, only = null } = {}) {
     const left = T.order.filter(x => !seen(x)).length, v = c.lines[i].v, plan = PLANS[c.id][i], btn = (t, f, cls = '') => h('button', { class: cls, onclick: () => { only = null; f(); } }, t), again = () => { guided = false; blind(); };
     if (!guided && !miss) cheer(); const done = !left && T.order.every(x => score(x) >= 2);
     const head = guided ? `You learned: ${v}` : miss > 2 ? `${plural(miss, 'mistake')}. Try it again` : miss ? `Good. Only ${plural(miss, 'mistake')}` : 'Perfect';
-    const body = guided ? (left ? `${plural(left, 'variation')} left. You go back only to the move where the next one starts.` : 'You have seen every variation. Now play without the arrows.') : done ? `You know the whole ${c.name}. Now practise it in a real game.` : `That was: ${v}. Next time they can choose another one.`;
-    side.replaceChildren(h('div', { class: 'done' }, talk(head, guided || !miss ? `Your plan now: ${plan}` : body, { tone: 'good', small: guided || !miss ? `If they took something, take it back first. ${left ? `${plural(left, 'variation')} left.` : body}` : `Your plan now: ${plan}` })),
+    const more = left ? `${plural(left, 'variation')} left.` : done ? 'You know the whole opening.' : guided ? 'Now play it without arrows.' : '', took = !st.at(-1).mine && st.at(-1).san.includes('x');
+    // One thing to read: the plan. Everything else is a short line under it.
+    side.replaceChildren(h('div', { class: 'done' }, talk(head, `${took ? `First take back on ${sq2(st.at(-1).uci)[1]}. ` : ''}Your plan: ${plan}`, { tone: 'good', small: plan.length > 120 ? (guided ? null : `This was: ${v}.`) : [!guided && `This was: ${v}.`, more].filter(Boolean).join(' ') || null })),
       acts(guided && left ? btn('Without arrows', again) : h('button', { onclick: () => practise(ctx, c, () => course(ctx, c)) }, 'Practice'),
         guided && left ? btn('Next variation', () => { guided = true; next(); }, 'main') : !guided && left ? btn('Learn the next one', () => { guided = true; next(); }, 'main') : btn(guided ? 'Without arrows' : 'Play again', again, 'main')));
   }

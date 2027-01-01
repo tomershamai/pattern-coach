@@ -3,7 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { play } from './core.js';
 import { ENDGAMES, BASIC } from './endgames.js';
 import { lessonOrder } from './coach.js';
-import { h, board, showFit, talk, acts, sq2, cheer, flash } from './ui.js';
+import { h, plural, board, showFit, talk, acts, sq2, cheer, flash } from './ui.js';
 
 const load = ctx => ctx.S.store.get('ends').then(x => x || {}), wait = ms => new Promise(r => setTimeout(r, ms));
 const done = (rec, e) => e.play.filter((_, i) => rec[`${e.id}:${i}`]).length;
@@ -63,7 +63,7 @@ async function drill(ctx, e, i, back) {
     if (ch.isCheckmate()) return wrong('Checkmate', 'Your king had no safe square.', () => { ch.undo(); back1(); });
     if (ch.isDraw() || ch.isThreefoldRepetition()) return p.goal === 'draw' ? win('It is a draw!', 'You saved the game.') : wrong('A draw', ch.isThreefoldRepetition() ? 'The same position came three times.' : 'They took your last piece, or 50 moves passed.', () => { ch.undo(); back1(); });
     if (p.goal === 'draw' && mine >= 14) return win('Well defended!', 'They can not make progress. It is a draw.');
-    ask(null, p.goal === 'draw' ? `Hold the draw. ${14 - mine} more moves.` : ch.inCheck() ? 'You are in check.' : 'Your move.');
+    ask(null, p.goal === 'draw' ? `Hold the draw. ${plural(14 - mine, 'more move')}.` : ch.inCheck() ? 'You are in check.' : 'Your move.');
   }
   if (ch.turn() === me) return ask(GOAL[p.goal], `You play ${me === 'w' ? 'White' : 'Black'}. ${e.idea}`);
   b.set(ch.fen()); say(talk(GOAL[p.goal], `You play ${me === 'w' ? 'White' : 'Black'}. They move first.`)); const r = await eng.eval(ch.fen(), 200000, true).catch(() => null); await wait(1200); if (!r || !on()) return; const y = play(ch, r.pv[0]); last = [y.from, y.to]; ask(GOAL[p.goal], e.idea);

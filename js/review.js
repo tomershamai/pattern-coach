@@ -37,6 +37,14 @@ function playing(g) {
   };
   return { els: [h('div', { class: 'film' }, b.el, cap)], to: x => { goal = Math.max(goal, Math.min(mv.length, Math.round(x * mv.length))); if (!t) step(); } };
 }
+// After the last position: what you found, and another try at the ones you missed.
+export function results(list, res, { retry, first, then }) {
+  const asked = list.filter(x => x.e), missed = list.filter((x, i) => x.e && !res[i]), ok = asked.length - missed.length, one = missed.length === 1;
+  show(h('div', { class: 'narrow' }, h('div', { class: 'score', 'aria-hidden': 'true' }, list.map((x, i) => x.t ? sign(x.t.k) : h('i', { class: res[i] ? 'y' : 'n' }, res[i] ? '✓' : '✕'))), h('h1', {}, asked.length ? `You found ${ok} of ${plural(asked.length, 'better move')}` : 'Review finished'),
+    h('p', {}, !missed.length ? 'Well done. Now play another game with these moves in mind.' : `Try the ${one ? 'one' : missed.length} you missed again now.${missed.some(x => x.e.id) ? ` ${one ? 'It also comes' : 'They also come'} back in your training.` : ''}`),
+    missed.length ? h('button', { class: 'main wide', onclick: () => retry(missed) }, `Try ${one ? 'the one' : `the ${missed.length}`} you missed again`) : null,
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: missed.length ? '' : 'main', onclick: first[1] }, first[0]), then ? h('button', { onclick: then[1] }, then[0]) : null)));
+}
 // o: { back, label, marks: async progress => marks, ask: shows one mistake as a puzzle }
 export function reviewGame(g, o) {
   const top = () => h('div', { class: 'top' }, h('button', { class: 'link', onclick: o.back }, o.label), h('span', { class: 'mid' }, g.opponent, g.oppRating ? h('small', { class: 'quiet' }, ` ${g.oppRating}`) : null), g.result ? h('span', { class: 'res ' + g.result }, { win: 'You won', loss: 'You lost', draw: 'Draw' }[g.result]) : null);
@@ -58,11 +66,7 @@ export function reviewGame(g, o) {
     }; step(0);
   }
   const kind = e => (g.marks ? kindOf(g.marks, e.ply) : e.loss >= 20 ? 'blunder' : 'mistake');
-  function end(list, res) {
-    const l = list.map((x, i) => x.e && res[i]).filter(x => x !== undefined), ok = l.filter(Boolean).length;
-    show(h('div', { class: 'narrow' }, h('div', { class: 'score', 'aria-hidden': 'true' }, list.map((x, i) => x.t ? sign(x.t.k) : h('i', { class: res[i] ? 'y' : 'n' }, res[i] ? '✓' : '✕'))), h('h1', {}, l.length ? `You found ${ok} of ${plural(l.length, 'better move')}` : 'Review finished'), h('p', {}, l.length && ok < l.length ? 'The positions you missed come back in your training.' : 'Well done. Now play another game with these moves in mind.'),
-      h('div', { class: 'row' }, h('button', { class: 'main', onclick: again }, 'Back to the review'), h('button', { onclick: o.back }, o.label))));
-  }
+  const end = (list, res) => results(list, res, { retry: l => walk(l, null), first: ['Back to the review', again], then: [o.label, o.back] });
   const body = h('div', { class: 'rv' }), page = h('div', { class: 'narrow review' }, top(), body);
   const paint = () => {
     const m = g.marks, t = tally(m, g.color), L = moments(), [a, b] = words(t, g.result, L.filter(x => x.e).length), n = L.length, sc = /lichess/.test(g.url || '') ? fromLichess : r => r, own = known(g), acc = own || m.acc, like = [playedLike(acc[0], g.rating, g.result, sc, !!own), playedLike(acc[1], g.oppRating, { win: 'loss', loss: 'win' }[g.result] || g.result, sc, !!own)];

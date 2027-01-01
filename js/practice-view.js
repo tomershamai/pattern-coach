@@ -56,7 +56,7 @@ export async function practise(ctx, course, back) {
     if (cost >= 8) then = 'It is also a mistake. Can you use it?';
     else if (t.took && seeSquare(c, to) >= 1) then = 'Can you take back?';
     else if (scripted && mine) then = `Your next idea: ${lower(mine.why)}.`;
-    else if (t.threat) then = 'Answer this first.';
+    else if (t.threat) then = /^Check/.test(does) ? '' : 'Answer this first.';
     else { const jobs = todo(ch.fen(), me); then = left && !['scandi', 'attack'].includes(course.id) ? `Your plan is the same: ${lower(course.idea)}` : jobs.length ? `You still need to ${jobs.join(' and ')}.` : 'Which of your pieces can do more?'; }
     return [left ? `${san} is not in your lesson` : `They played ${san}`, `${does || (scripted ? '' : 'It does not attack anything new.')}${met} ${cost >= 8 && !does ? then.replace('also ', '') : then}`.trim()];
   }
@@ -78,7 +78,7 @@ export async function practise(ctx, course, back) {
     const next = after(fen, u), san = play(new Chess(fen), u).san, book = (T.get(key(fen)) || []).filter(s => s.mine), hit = book.find(s => s.uci === u);
     if (inStart() && u !== start[moves.length]) {
       const want = play(new Chess(fen), start[moves.length]).san; b.set(fen, { last: last(), arrows: [[start[moves.length], 'green']], onMove: v => moved(fen, v, x) });
-      return side.querySelector('.talk').replaceWith(talk(`${san} starts another opening`, `For the ${course.name}, play ${want} here.`));
+      return side.querySelector('.talk').replaceWith(talk(`${san} starts another opening`, `In this opening, play ${want} here.`));
     }
     b.set(next, { last: sq2(u) });
     if (new Chess(next).isGameOver()) return commit(u);
@@ -117,10 +117,10 @@ export async function practise(ctx, course, back) {
     const mate = ch.isCheckmate(), won = mate && ch.turn() !== me; let win = null;
     if (!ch.isGameOver()) { const r = await eng.eval(ch.fen(), 80000, true).catch(() => null); if (r) win = ch.turn() === me ? winPct(r.score) : 100 - winPct(r.score); }
 await record(true); if (!events.length && !helped && off) cheer(); if (!on()) return;
-    const stand = ch.isDraw() || ch.isThreefoldRepetition() ? drawWhy(ch, me) : mate ? (won ? 'You won by checkmate.' : 'You lost by checkmate.') : win === null ? '' : win >= 62 ? 'Your position is better now.' : win >= 38 ? 'The position is about equal.' : 'Your position is worse now. Look at what went wrong.';
+    const stand = ch.isDraw() || ch.isThreefoldRepetition() ? drawWhy(ch, me) : mate ? (won ? 'You won by checkmate.' : 'You lost by checkmate.') : win === null ? '' : win >= 62 ? 'Your position is better now.' : win >= 38 ? 'The position is about equal.' : events.length ? 'Your position is worse now. Look at what went wrong.' : small.length ? 'Smaller mistakes made your position worse.' : 'Your position is a little worse now.';
     b.set(ch.fen(), { last: last() });
-    said(talk(events.length ? plural(events.length, 'big mistake') : won ? 'Checkmate!' : helped ? 'No big mistakes, with some help' : 'No big mistakes', `${off ? `New move: ${off.san} on move ${off.n}. ` : ''}${stand}`, { tone: events.length ? '' : 'good', small: small.length ? `You can also look at ${plural(small.length, 'smaller mistake')}.` : events.length ? 'Play again to practise it.' : 'Next time, they will play something different.' }),
-      acts(events.length + small.length ? btn('See my mistakes', () => ctx.review({ opponent: course.name, color: me, analysis: { events: [...events, ...small].sort((x, y) => x.ply - y.ply) }, back })) : null, mate ? null : btn('Keep playing', () => ctx.playFrom({ bot: partner(ctx).id, color: me, coach: true, moves, events: [] })), btn('Again', () => practise(ctx, course, back), 'main')));
+    said(talk(events.length ? plural(events.length, 'big mistake') : won ? 'Checkmate!' : helped ? 'No big mistakes, with some help' : 'No big mistakes', `${off ? `New move: ${off.san} on move ${off.n}. ` : ''}${stand}`, { tone: events.length ? '' : 'good', small: small.length ? `You can ${events.length ? 'also ' : ''}look at ${plural(small.length, 'smaller mistake')}.` : events.length ? 'Play again to practise it.' : 'Next time, they will play something different.' }),
+      acts(events.length + small.length ? btn('See my mistakes', () => ctx.review({ opponent: course.name, color: me, analysis: { events: [...events, ...small].sort((x, y) => x.ply - y.ply) }, back })) : null, ch.isGameOver() ? null : btn('Keep playing', () => ctx.playFrom({ bot: partner(ctx).id, color: me, coach: true, moves, events: [] })), btn('Again', () => practise(ctx, course, back), 'main')));
   }
   me === 'w' ? yours(null) : (said(talk('They play first', guided ? 'Soon they will play a move that is not in your lesson. I will help you.' : 'Play your opening.')), theirs());
 }

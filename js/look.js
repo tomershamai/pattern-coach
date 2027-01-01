@@ -3,6 +3,7 @@
 import { setScene, floor } from './scenes.js';
 const T = (id, name, v, fun) => ({ id, name, fun, v });
 export const THEMES = [
+  T('classic', 'Classic', { ground: '#16211b', sheet: '#1f2d25', ink: '#edf2e9', soft: '#a5b5a9', rule: '#34463b', green: '#8ccb9c', 'on-green': '#10201a', 'green-wash': '#274233', edge: '#5d9a6e', light: '#d3d8bf', dark: '#64856a' }),      // the plain look from before the themes: no texture, no drawing behind the page
   T('club', 'Club green', { ground: '#16211b', sheet: '#1f2d25', ink: '#edf2e9', soft: '#a5b5a9', rule: '#34463b', green: '#8ccb9c', 'on-green': '#10201a', 'green-wash': '#274233', edge: '#5d9a6e', light: '#d3d8bf', dark: '#64856a' }),
   T('walnut', 'Walnut', { ground: '#1f1712', sheet: '#2c211a', ink: '#f5ede2', soft: '#c0ad99', rule: '#4b3a2e', green: '#e3b26c', 'on-green': '#2a1a08', 'green-wash': '#4d381f', edge: '#ab7d3f', light: '#ecd5ae', dark: '#b17c4d' }),
   T('midnight', 'Night city', { ground: '#111a28', sheet: '#1a2637', ink: '#e9eff7', soft: '#a2b3c9', rule: '#2f4058', green: '#82b8f2', 'on-green': '#0b1a2c', 'green-wash': '#1f3a5c', edge: '#4e83bd', light: '#dbe4ee', dark: '#6b8cb3' }),
@@ -22,7 +23,7 @@ export function cssOf(t) {
   const v = { ...BASE, ...t.v }; return Object.entries(v).filter(([k]) => !['light', 'dark', 'scheme'].includes(k)).map(([k, x]) => `--${k}:${x}`).join(';') + `;--sq-light:${v.light};--sq-dark:${v.dark};--good-rgb:${rgb(v.good)};--bad-rgb:${rgb(v.red)};--rule-rgb:${rgb(v.rule)};--panel:rgba(${rgb(v.sheet)}, .9);--ground-rgb:${rgb(v.ground)};color-scheme:${v.scheme}`;
 }
 export function applyLook({ theme, pieces } = {}) {
-  const t = THEMES.find(x => x.id === theme) || THEMES[0], el = document.documentElement, p = pieceSet(pieces);
+  const t = THEMES.find(x => x.id === theme) || THEMES.find(x => x.id === 'club'), el = document.documentElement, p = pieceSet(pieces);
   el.style.cssText = cssOf(t); el.dataset.theme = t.id; el.dataset.pieces = p; setScene(t.id); document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.v.ground);
   try { localStorage.setItem('pc-look', JSON.stringify([el.style.cssText, t.id, p])); } catch {}   // so the next start does not flash green
 }

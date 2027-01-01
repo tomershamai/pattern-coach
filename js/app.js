@@ -1,7 +1,7 @@
 import { Chess } from '../vendor/chess.js';
 import { cleanPgn, PATTERNS, NAME, explain, play, sanLine, resort, RULES_VERSION, uciOf, threatened, flipTurn } from './core.js';
 import { lesson, lessonLine, lessonThreat } from './ideas.js';
-import { h, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts, mini, stopwatch, lastMove, marks, undone, drop, MISSED, glyph, moving, setMotion, setWords, fewer, flash, cheer } from './ui.js';
+import { h, openModal, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts, mini, stopwatch, lastMove, marks, undone, drop, MISSED, glyph, moving, setMotion, setWords, fewer, flash, cheer, note as msgBox } from './ui.js';
 import { recall, remember, report } from './remember.js';
 import { loadBook, playHome, playFrom, leavePlay, wonGames, playWon } from './play.js';
 import { BOTS } from './bot.js';
@@ -23,7 +23,7 @@ import { toLichess, fromLichess, NETS } from './practice.js';
 import { guess, loadNet } from './human.js';
 import { norm } from './levels.js';
 import { profileHome } from './profile.js';
-import { reviewGame } from './review.js';
+import { reviewGame, results } from './review.js';
 import { MARKS, markGame, VERSION as MARKS_VERSION } from './marks.js';
 import { replay } from './replay.js';
 import { endgameList, nextEndgame } from './endgames-view.js';
@@ -32,7 +32,7 @@ import { loadLibrary, buildSession, grade, fetchLichess, trainable, JUDGED } fro
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav');
 const S = { store: null, user: '', games: [], items: [], library: [], focus: {}, set: {}, news: [], job: null, error: '', view: 'home' };
-const VERSION = 43;
+const VERSION = 44;
 const DEFAULTS = { words: 'short', classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700, partner: 'auto', strict: 'normal', strictOpen: 'calm', plan: 'short' };
 
 // ---------- small helpers ----------
@@ -53,7 +53,7 @@ async function sync(quiet) {
   try {
     const late = [], known = new Set(S.games.map(g => g.id)), newest = Math.max(0, ...S.games.map(g => g.endTime));
     const got = await fetchGames(S.user, { want: S.set.target, classes: S.set.classes, newest, known, onKnown: x => { const g = x.theirs && S.games.find(g => g.id === x.id); if (g && g.theirs?.join() !== x.theirs.join()) { g.theirs = x.theirs; late.push(g); } }, onProgress: n => { S.job.n = n; refresh(); } });
-    await S.store.putMany('games', [...got, ...late]); S.games.push(...got); await S.store.set('synced', Date.now());
+    await S.store.putMany('games', [...got, ...late]); S.games.push(...got); await S.store.set('synced', Date.now()); S.synced = true;
     if (!got.length && !quiet) toast(late.length ? `No new games. Added the Chess.com accuracy for ${plural(late.length, 'game')}.` : S.games.length ? 'No new games since last time.' : 'No games of these types found.');
   } catch (e) {
     S.error = e.message;
@@ -149,7 +149,7 @@ function dayCard(pattern) {
     const rows = [
       [p.train >= want, `${want} questions about this mistake`, p.train && p.train < want ? `${p.train} of ${want} done` : long ? 'About 10 minutes' : 'About 5 minutes', () => { S.view = 'train'; drawNav(); startSession(pattern); }],
       second || other, long && (second ? other : [E(), O()].find(x => x && x[1] !== other?.[1])),
-      [p.game > 0, won ? (weak === 'finish' ? WEAK.finish : 'Win a game you were winning') : 'One game with the coach', won ? `Play it again against ${won.g.opponent}` : 'The coach helps you check your moves', () => won ? playWon(ctx, won) : go('play')]].filter(Boolean), first = rows.findIndex(r => !r[0]);
+      [p.game > 0, won ? (weak === 'finish' ? WEAK.finish : 'Win a game you were winning') : 'One game with the coach', won ? `Look at your game against ${won.g.opponent} again` : 'The coach helps you check your moves', () => won ? playWon(ctx, won) : go('play')]].filter(Boolean), first = rows.findIndex(r => !r[0]);
     box.replaceChildren(h('h2', {}, first < 0 ? 'Today: all done' : 'Today'), h('ol', {}, rows.map(([ok, t, s, f], i) => h('li', {}, h('button', { class: ok ? 'did' : i === first ? 'main' : '', onclick: f }, h('i', { class: 'tick', 'aria-hidden': 'true' }, ok ? '✓' : String(i + 1)), h('span', { class: 'who' }, h('strong', {}, t), h('span', {}, ok ? 'Done' : s)))))), first < 0 ? h('p', { class: 'small quiet' }, 'Well done. Now play a real game, then tap "Get new games". I will look if the mistake came back.') : '');
   };
   draw({ name: '…', start: () => go('openings') }, null, null);
@@ -179,7 +179,7 @@ const version = () => facts({ log: S.log, rating: myRating(), version: VERSION, 
 async function copy(t) { try { await navigator.clipboard.writeText(t); return true; } catch { const x = h('textarea', { style: 'position:fixed;opacity:0' }); x.value = t; (document.querySelector('dialog[open]') || document.body).append(x); x.select(); const ok = document.execCommand('copy'); x.remove(); return ok; } }
 // Sends a text in the way the device offers: the share menu, or a copy to paste anywhere.
 async function hand(t, said) { if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ text: t }); return true; } catch (e) { if (e.name === 'AbortError') return false; } } const ok = await copy(t); toast(ok ? said : 'The app could not copy it. Select the text and copy it yourself.'); return ok; }
-function dialog(title, ...kids) { const d = h('dialog', { class: 'breathe sheet', 'aria-label': title, onclose: () => { if ($('#toast').parentElement === d) document.body.append($('#toast')); d.remove(); } }, h('h2', {}, title), ...kids, h('button', { class: 'link', onclick: () => d.close() }, 'Close')); document.body.append(d); d.showModal(); d.append($('#toast')); return d; }
+function dialog(title, ...kids) { const d = h('dialog', { class: 'breathe sheet', 'aria-label': title, onclose: () => { if (msgBox.parentElement === d) (panel.open ? panel : document.body).append(msgBox); d.remove(); } }, h('h2', {}, title), ...kids, h('button', { class: 'link', onclick: () => d.close() }, 'Close')); document.body.append(d); if (openModal(d)) d.append(msgBox); return d; }
 function opinion() {
   const answers = {}, box = h('textarea', { rows: 4, maxlength: 1500, 'aria-label': 'Your opinion', placeholder: 'What was good? What was confusing or boring?', oninput: () => draw() }), use = h('input', { type: 'checkbox', checked: true, onchange: () => draw() }), pre = h('pre', { class: 'letter' }), send = h('button', { class: 'main wide', disabled: true }, FORM ? 'Send' : 'Send or copy');
   const text = () => letter({ answers, text: box.value, facts: use.checked && version() }), draw = () => { pre.textContent = text(); send.disabled = !box.value.trim() && !Object.keys(answers).length; };
@@ -218,9 +218,9 @@ let enterT; function enter() { if (!moving()) return; main.classList.remove('ent
 const panel = h('dialog', { id: 'panel', 'aria-label': 'Settings' }); document.body.append(panel);
 const gear = h('button', { id: 'gear', 'aria-label': 'Settings', title: 'Settings', onclick: () => openSettings() }, glyph('settings', 23)); document.body.append(gear); addEventListener('scroll', () => gear.classList.toggle('over', scrollY > 24), { passive: true });
 let partnerThen;
-panel.addEventListener('close', () => { document.body.append($('#toast')); panel.replaceChildren(); if (S.store && S.set.partner !== partnerThen && !main.matches('.fit')) ctx.redraw?.(); });
+panel.addEventListener('close', () => { document.body.append(msgBox); panel.replaceChildren(); if (S.store && S.set.partner !== partnerThen && !main.matches('.fit')) ctx.redraw?.(); });
 panel.addEventListener('click', e => { if (e.target === panel) panel.close(); });
-function openSettings() { if (!S.store) return; partnerThen = S.set.partner; settings(); if (!panel.open) { panel.showModal(); panel.append($('#toast')); } panel.scrollTop = 0; }
+function openSettings() { if (!S.store) return; partnerThen = S.set.partner; settings(); if (!panel.open) openModal(panel); panel.append(msgBox); panel.scrollTop = 0; }
 function go(view, ...args) { if (view === 'settings') return openSettings(); if (panel.open) panel.close(); ctx.redraw = VIEWS[view] ? () => VIEWS[view][1](...args) : null; leavePlay(); S.view = view; drawNav(); VIEWS[view][1](...args); enter(); scrollTo(0, 0); main.focus({ preventScroll: true }); }
 const inkBar = h('span', { class: 'ink', 'aria-hidden': 'true' });
 function drawNav() {
@@ -232,7 +232,7 @@ function drawNav() {
 // The marker slides to the open tab.
 function moveInk() { const b = nav.querySelector('[aria-current]'); inkBar.style.opacity = b?.offsetWidth ? 1 : 0; if (b?.offsetWidth) { inkBar.style.setProperty('--x', b.offsetLeft + 'px'); inkBar.style.setProperty('--y', b.offsetTop + 'px'); inkBar.style.setProperty('--w', b.offsetWidth + 'px'); inkBar.style.setProperty('--h', b.offsetHeight + 'px'); } }
 addEventListener('resize', moveInk); document.fonts?.ready.then(moveInk);
-function refresh() { if (S.view === 'home' && S.store) home(); else if (panel.open && S.store && !S.job) { const y = panel.scrollTop; settings(); panel.append($('#toast')); panel.scrollTop = y; } else paintBar(); }
+function refresh() { if (S.view === 'home' && S.store) home(); else if (panel.open && S.store && !S.job) { const y = panel.scrollTop; settings(); panel.append(msgBox); panel.scrollTop = y; } else paintBar(); }
 function paintBar() { const b = $('#jobbar'); if (b && S.job?.kind === 'analyse') b.style.width = (100 * (S.job.done + (S.job.part || 0)) / S.job.total) + '%'; }
 
 function statusLine() {
@@ -254,7 +254,7 @@ function welcome(msg, typed = '') {
 async function openUser(u) {
   S.store = await Store.open(u); S.user = u; await remember(u);
   [S.games, S.items] = await Promise.all([S.store.all('games'), S.store.all('items')]);
-  S.today = await S.store.get('today'); S.set = { ...DEFAULTS, ...(await S.store.get('settings')) }; setMotion(S.set.motion); setWords(S.set.words); applyLook(S.set); S.focus = (await S.store.get('focus')) || {}; S.news = (await S.store.get('news')) || []; S.skillset = (await S.store.get('skillset')) || null; S.error = ''; S.log = (await S.store.get('log')) || {}; S.weekSeen = await S.store.get('weekSeen'); S.looked = S.focus.focus ? (await S.store.get('looked')) ?? Math.max(S.focus.focus.since, ...S.games.filter(g => g.analysis).map(g => g.endTime)) : undefined; if (S.looked !== undefined) await S.store.set('looked', S.looked); S.first = null; S.met = await S.store.get('met'); S.asked = await S.store.get('asked');
+  S.today = await S.store.get('today'); S.set = { ...DEFAULTS, ...(await S.store.get('settings')) }; setMotion(S.set.motion); setWords(S.set.words); applyLook(S.set); S.focus = (await S.store.get('focus')) || {}; S.news = (await S.store.get('news')) || []; S.skillset = (await S.store.get('skillset')) || null; S.error = ''; S.log = (await S.store.get('log')) || {}; S.weekSeen = await S.store.get('weekSeen'); S.looked = S.focus.focus ? (await S.store.get('looked')) ?? Math.max(S.focus.focus.since, ...S.games.filter(g => g.analysis).map(g => g.endTime)) : undefined; if (S.looked !== undefined) await S.store.set('looked', S.looked); S.first = null; S.met = await S.store.get('met'); S.asked = await S.store.get('asked'); S.synced = !!(await S.store.get('synced'));
   if ((await S.store.get('rules')) !== RULES_VERSION) {       // sorting rules improved: re-sort saved games, no engine needed
     const done = S.games.filter(g => g.analysis);
     for (const g of done) g.analysis.events = g.analysis.events.map(resort);
@@ -295,6 +295,7 @@ function home() {
   S.view = 'home'; const games = scoped(), a = analysed(games), f = S.focus.focus;
   const top = [h('div', { class: 'head' }, statusLine()), S.error && h('div', { class: 'err' }, S.error), newsBox()];
   if (!f) {
+    if (S.synced && !games.length && !S.job && !S.error) return show(top, noGames());
     const rows = ranking(games), need = RULES.minGames - a.length, one = firstMoment(a);
     return show(top, h('h1', {}, one ? 'Your first mistake is ready' : a.length || S.job ? 'Looking for your first mistake' : 'No games checked yet'),
       one ? firstCard(one) : h('p', { class: 'quiet' }, !a.length ? (S.job ? 'This takes a few seconds.' : 'Get your games from Chess.com, or add a PGN file in Settings.') : S.job ? '' : need > 0 ? `The app chooses your training after ${RULES.minGames} games.` : 'You do not repeat one big mistake now. That is good! Play more games, then check again.'),
@@ -313,6 +314,13 @@ function home() {
       h('h2', {}, 'Your new games'), h('div', { class: 'rank', role: 'img', 'aria-label': say }, cells), h('p', { class: 'small quiet key' }, h('i', { class: 'ok' }, '✓'), 'without this mistake', h('i', { class: 'bad' }, '✕'), 'with it'), h('p', { class: 'num tell' }, !pr.games ? 'Play new games. Then tap "Get new games" at the top, and I will look if it happened again.' : pr.enough ? 'You still make this mistake too often, so keep training it.' : `${plural(pr.need - pr.games, 'more game')} until the app checks if you are ready for the next mistake.`),
       insights(sp), next.length ? [h('h2', {}, 'The next mistakes to train'), patternList(next.slice(0, 4))] : null,
       S.focus.cleared?.length ? [h('h2', {}, 'Mistakes you beat'), h('ul', { class: 'beat' }, S.focus.cleared.map(c => { const n = ratesFor(a.filter(g => g.endTime <= c.at).slice(-RULES.checkGames), c.pattern); return h('li', {}, h('strong', {}, PATTERNS[c.pattern].title), h('span', { class: 'num' }, `Before: ${c.baseline.inGames} of ${c.baseline.games} games. At the end: ${n.inGames} of ${n.games}.`)); }))] : null)));
+}
+// Chess.com answered, but there is nothing to check: say why, and what you can do now.
+function noGames() {
+  const bullet = !S.set.classes.includes('bullet'), to = (t, v, c) => h('button', { class: c, onclick: () => go(v) }, t);
+  return h('div', { class: 'narrow' }, h('h1', {}, 'I found no games to check'), h('p', {}, `${S.user} has no ${bullet ? 'rapid, blitz or daily' : 'normal chess'} games on Chess.com yet. ${bullet ? 'Do you play bullet? I can check those games too.' : 'Play a few games there, then tap "Get new games".'}`),
+    bullet ? h('button', { class: 'main wide', onclick: async () => { S.set.classes = [...S.set.classes, 'bullet']; await S.store.set('settings', S.set); sync(); } }, 'Check my bullet games') : null,
+    h('h2', {}, 'You can start without games'), h('div', { class: 'row' }, to('Learn an opening', 'openings'), to('Play a game', 'play')));
 }
 // The first minute: one clear mistake to solve, while the other games are still being checked.
 function firstMoment(a) { let best = null; for (const g of a) for (const e of g.analysis.events) { const l = lesson(e), v = e.loss + (l.good && !l.soft ? 30 : 0) + (['hung_piece', 'missed_capture', 'allowed_mate', 'missed_mate', 'left_undefended', 'ignored_threat'].includes(e.pattern) ? 30 : 0); if (!S.items.some(i => i.id === 'own:' + e.id) && (!best || v > best.v)) best = { g, e, v }; } return S.first ? (best && { ...S.first }) : (S.first = best); }
@@ -358,7 +366,8 @@ function gameView(g, i) {
   };
   const o = { back, label, marks: marksFor, ask: puzzle };
   if (g.pgn) return i === undefined ? reviewGame(g, o) : puzzle(g.analysis.events[i], 0, 1, [], () => reviewGame(g, o), null, g, () => reviewGame(g, o));
-  const ev = g.analysis.events, res = [], step = k => (k < ev.length ? puzzle(ev[k], k, ev.length, res, () => step(k + 1), null, g, back) : back()); step(i || 0);
+  // Opening practice: only its mistakes, one after the other, then the same result page.
+  const run = ev => { const res = [], step = k => (k < ev.length ? puzzle(ev[k], k, ev.length, res, () => step(k + 1), null, g, back) : results(ev.map(e => ({ e })), res, { retry: l => run(l.map(x => x.e)), first: [label, back] })); step(0); }; run(i === undefined ? g.analysis.events : [g.analysis.events[i]]);
 }
 function puzzle(e, i, n, res, next, kind, g, quit) {
   const q = { id: 'own:' + e.id, source: 'yours', pattern: e.pattern, kind: 'fix', fen: e.fen, uci: e.uci, ev: e, game: g, last: g.pgn ? lastMove(g, e.ply) : undefined }, old = S.items.find(x => x.id === q.id);
@@ -404,7 +413,7 @@ const LOOK = ['Which checks can they give?', 'Which of my pieces can they take?'
 // Quick and wrong a few times in a row: a friendly stop, not a telling-off.
 function breathe({ wrong, of, sec }, go) {
   const d = h('dialog', { class: 'breathe', 'aria-labelledby': 'brh' }, talk(null, null), h('h2', { id: 'brh' }, 'Take your time'), h('p', {}, `${wrong} of your last ${of} answers were wrong, and each took only about ${plural(sec, 'second')}. You can see more than that. Look at the whole board before you answer:`), h('ol', {}, LOOK.map(t => h('li', {}, t))), h('button', { class: 'main wide', onclick: () => d.close() }, 'I will look first'));
-  d.querySelector('.talk').replaceWith(h('div', { class: 'brf' }, talk(null, null).firstChild)); d.addEventListener('close', () => { d.remove(); if (S.view === 'train') go(); }); document.body.append(d); d.showModal();
+  d.querySelector('.talk').replaceWith(h('div', { class: 'brf' }, talk(null, null).firstChild)); d.addEventListener('close', () => { d.remove(); if (S.view === 'train') go(); }); document.body.append(d); openModal(d);
 }
 function done(pattern, res, qs, pace, redo) {
   ctx.redraw = null;
@@ -424,14 +433,16 @@ function question(q, i, n, res, pattern, next, o) {
   let closed = false;
   const say = (ask, ...x) => out.replaceChildren(talk(ask, null, { small: from + theirs }), acts(x.flat()));
   const finish = async (right, text, view, learn, shown = false) => {
-    if (closed) return; closed = true; res.push(right); const row = res.length - 1 - res.lastIndexOf(!right), hi = react(right, { run: right ? row : 0, miss: right ? 0 : row, own: q.source === 'yours' && q.kind === 'fix', n: i }); pace.push({ t: watch.stop(), right, shown }); if (!o.review) { did('train'); if (right) { S.log = logDay(S.log, 'right'); S.store.set('log', S.log); } } drawDots(true); view?.(); flash(b.el, right ? 'good' : 'bad');
+    if (closed) return; closed = true; res.push(right); const row = res.length - 1 - res.lastIndexOf(!right), hi = shown && learn?.tabs[0] ? `The best move is ${learn.tabs[0].label}` : react(right, { run: right ? row : 0, miss: right ? 0 : row, own: q.source === 'yours' && q.kind === 'fix', n: i }); pace.push({ t: watch.stop(), right, shown }); if (!o.review) { did('train'); if (right) { S.log = logDay(S.log, 'right'); S.store.set('log', S.log); } } drawDots(true); view?.(); flash(b.el, right ? 'good' : 'bad');
     const old = S.items.find(x => x.id === q.id), it = redo ? null : grade(old, q.id, right); if (it) S.items = S.items.filter(x => x !== old).concat(it);
     if (!old && it) S.set.level = Math.max(400, Math.min(2700, S.set.level + (right ? 15 : -20)));
     const nb = h('button', { class: 'main next', onclick: next }, i + 1 < n ? 'Next' : 'Finish'); out.dataset.result = right ? 'good' : 'bad';
-    out.replaceChildren(...[learn?.tabs.length ? demo(b, learn, { quest: learn.quest, lead: learn.quest ? `${right ? 'Correct' : 'Wrong'}, it is not ${JUDGED.includes(pattern) ? 'a good move' : 'safe'}${right && row >= 3 ? `. ${row} in a row!` : ''}` : hi, buttons: [nb], onFound: () => { if (!right) out.dataset.result = 'found'; }, explore: { fen: learn.at || q.fen, best: learn.at && learn.at !== q.fen ? null : (q.ev || q).best, last: q.last, engine }, hidden: learn.hidden }) : [talk(hi, text, { tone: right ? 'good' : 'bad' }), acts(nb)]].flat());
+    out.replaceChildren(...[learn?.tabs.length ? demo(b, learn, { quest: learn.quest, lead: learn.quest ? `${right ? 'Correct' : 'Wrong'}, it is not ${JUDGED.includes(pattern) ? 'a good move' : 'safe'}${right && row >= 3 ? `. ${row} in a row!` : ''}` : hi, buttons: [nb], from: learn.from, onFound: () => { if (!right) out.dataset.result = 'found'; }, explore: { fen: learn.at || q.fen, best: learn.at && learn.at !== q.fen ? null : (q.ev || q).best, last: q.last, engine }, hidden: learn.hidden }) : [talk(right ? hi : 'Not correct', text, { tone: right ? 'good' : 'bad' }), acts(nb)]].flat());
     out.classList.add('told'); if (it) await S.store.put('items', it); await S.store.set('settings', S.set);
   };
-  const giveUp = f => h('button', { onclick: f }, 'Show me');
+  const giveUp = f => h('button', { onclick: f }, 'Show best move');
+  // You asked for the answer: the best move comes first. What you played stays one tap away.
+  const bestFirst = l => ({ ...l, cueFor: 'good', tabs: [...l.tabs.filter(x => x.kind === 'good'), ...l.tabs.filter(x => x.kind !== 'good')] });
   // After the pop-up: five seconds in which there is only the board to look at.
   if (look) {
     let s = 5; const go5 = h('button', { class: 'main', disabled: true, onclick: () => question(q, i, n, res, pattern, next, { ...o, look: false, shown: false }) }, 'Look at the board… 5'), t = setInterval(() => { if (!go5.isConnected) return clearInterval(t); go5.textContent = --s > 0 ? `Look at the board… ${s}` : 'I looked. Ask me'; if (s <= 0) { clearInterval(t); go5.disabled = false; } }, 1000);
@@ -464,10 +475,10 @@ function question(q, i, n, res, pattern, next, o) {
         if (u !== q.line[k] && !c.isCheckmate()) {
           watch.stop();           out.replaceChildren(talk(null, 'Let me check…')); const at = fen, j = await judge(engine(), at, u, null).catch(() => null); if (closed) return;
           if (!j) return finish(false, `${m.san} is not the best move here. ${answer()}`, reveal, learn);
-          if (j.ok) return finish(true, `${m.san} is also a good move.`, null, { tabs: [j.tab, ...learn.tabs], cue: learn.cue, at });
-          return finish(false, `${m.san} is not the best move here.`, null, { tabs: [j.tab], at, hidden: { ...learn, text: answer(), tabs: [lineTab('good', play(new Chess(at), q.line[k]).san, at, q.line.slice(k), k ? null : L.goodShow, 'The solution', k ? null : L.good)] } });
+          if (j.ok) return finish(true, `${m.san} is also a good move.`, null, { tabs: [j.tab, ...learn.tabs], cue: learn.cue, at, from: 1 });
+          return finish(false, `${m.san} is not the best move here.`, null, { tabs: [j.tab], at, from: 1, hidden: { ...learn, text: answer(), tabs: [lineTab('good', play(new Chess(at), q.line[k]).san, at, q.line.slice(k), k ? null : L.goodShow, 'The solution', k ? null : L.good)] } });
         }
-        fen = c.fen(); k++; if (c.isCheckmate() || k >= q.line.length) return finish(true, c.isCheckmate() ? `${m.san} is checkmate.` : `${m.san} is the last move. You found them all.`, null, learn);
+        fen = c.fen(); k++; if (c.isCheckmate() || k >= q.line.length) return finish(true, c.isCheckmate() ? `${m.san} is checkmate.` : `${m.san} is the last move. You found them all.`, null, { ...learn, from: k });
         setTimeout(() => { if (closed) return; fen = after(fen, q.line[k]); k++; ask(); }, 350);
       } }); };
     watch.start(); ask();
@@ -477,7 +488,7 @@ function question(q, i, n, res, pattern, next, o) {
     const learn = fromEvent(q.ev || q, { reveal: !!q.ev });
     const reveal = () => b.set(q.fen, { arrows: [[e.best.pv[0], 'green'], q.ev ? [q.uci, 'red'] : ['', '']] });
     const ask = remind => {
-      watch.start();       say(q.ev ? `Find a better move than ${played}.` : `Find a strong move for ${side}.`, [giveUp(() => finish(false, truth, reveal, learn, true)), remind && h('button', { onclick: intro }, 'Show my mistake')]);
+      watch.start();       say(q.ev ? `Find a better move than ${played}.` : `Find a strong move for ${side}.`, [giveUp(() => finish(false, truth, reveal, bestFirst(learn), true)), remind && h('button', { onclick: intro }, 'Show my mistake')]);
       b.set(q.fen, { onMove: async u => {
         watch.stop(); const san = play(new Chess(q.fen), u).san; b.set(after(q.fen, u), { last: sq2(u) }); out.replaceChildren(talk(null, 'Let me check…'));
         const j = await judge(engine(), q.fen, u, e.best).catch(() => null); if (closed) return;
@@ -485,8 +496,8 @@ function question(q, i, n, res, pattern, next, o) {
         // Only the move just chosen is explained here; the one from the game was covered first.
         const avoided = learn.cueFor === 'bad' && { fork: 'It stops the fork', skewer: 'It stops the skewer', discovered: 'It stops the discovered attack', backrank: 'It stops the checkmate' }[learn.cue?.[3]];
         const best1 = learn.tabs.filter(x => x.kind === 'good').map(x => ({ ...x, cap: x.cap === 'Best move' && avoided ? avoided : x.cap, cue: learn.cueFor === 'good' ? learn.cue : null }));
-        if (j.ok) return finish(true, san === best ? `${san} is the best move here.` : `${san} is also a good move. The best move was ${best}.`, null, { ...learn, cueFor: 'good', tabs: san === best ? best1 : [j.tab, ...best1] });
-        finish(false, truth, null, { tabs: [j.tab], hidden: { ...learn, tabs: best1, text: truth } });
+        if (j.ok) return finish(true, san === best ? `${san} is the best move here.` : `${san} is also a good move. The best move was ${best}.`, null, { ...learn, from: 1, cueFor: 'good', tabs: san === best ? best1 : [j.tab, ...best1] });
+        finish(false, truth, null, { tabs: [j.tab], from: 1, hidden: { ...learn, tabs: best1, text: truth } });
       } });
     };
     // First visit to one of your own mistakes: see what went wrong, then solve it. Later visits ask straight away.

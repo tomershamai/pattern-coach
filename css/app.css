@@ -26,7 +26,7 @@ button.wide { width: 100%; }
 button.link { background: none; border: 0; color: var(--green); padding: 8px 0; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
 button.danger { color: var(--red); }
 button:disabled { opacity: .5; cursor: default; }
-:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; } dialog:focus, main:focus { outline: none; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; } .row > button { flex: 1 1 auto; }
 input[type=text], select { font: inherit; width: 100%; min-height: 48px; padding: 8px 12px; border: 1.5px solid var(--rule); border-radius: 8px; background: var(--sheet); color: var(--ink); }
 label { display: block; font-weight: 600; margin-bottom: 6px; }
@@ -140,7 +140,7 @@ main.fit { height: 100vh; height: 100dvh; display: flex; flex-direction: column;
 @media (min-width: 900px) {
   :root { --nav: 24px; --rest: 425px; } main.fit { padding-top: 24px; } .fit .split, .fit .top { width: 100%; max-width: 34rem; margin-inline: auto; }
 }
-.t1 > .talk { gap: 9px; } .t1 > .talk .coach svg { width: 40px; height: 40px; } .t1 > .talk .bubble { font-size: .92rem; line-height: 1.3; padding: 7px 11px; } .t1 .meta { margin-left: 49px; }
+.t1 > .talk { gap: 9px; } .t1 > .talk .bubble { font-size: .92rem; line-height: 1.3; padding: 7px 11px; } .t1 .meta { margin-left: 49px; }
 .t2 > .talk .bubble { font-size: .84rem; line-height: 1.25; padding: 6px 10px; }
 .sub { font-size: 1rem; margin: 1.1rem 0 .4rem; color: var(--soft); } .edge { display: flex; align-items: center; gap: 8px; color: var(--good) !important; }
 .bars { display: inline-flex; gap: 3px; align-items: flex-end; } .bars i { width: 5px; height: 6px; border-radius: 1px; background: var(--rule); } .bars i:nth-child(2) { height: 10px; } .bars i:nth-child(3) { height: 14px; } .bars i.on { background: var(--good); }
@@ -245,6 +245,8 @@ ul.list { background: var(--panel); border: 1px solid var(--rule); border-radius
 /* on pages with lists the scene steps back; loose text gets a soft shadow of the ground colour */
 #scene .floor { transition: opacity .4s; } body:has(main:not(.fit)) #scene .floor { opacity: .42; } body:has(main:not(.fit)) #scene .rays { opacity: .5; }
 main h1, main h2, main h3, main p:not(.bubble *):not(.habit), .meta, .link, .top span, .opp { text-shadow: 0 0 3px var(--ground), 0 0 7px var(--ground), 0 0 12px var(--ground); } .habit { background: var(--panel); padding: 8px 12px; border-radius: 0 10px 10px 0; } .news *, .err *, dialog * { text-shadow: none !important; }
+/* classic: only colours, and a very faint chessboard */
+[data-theme=classic] #scene::before { background: conic-gradient(rgba(211, 216, 191, .022) 25%, transparent 0 50%, rgba(211, 216, 191, .022) 0 75%, transparent 0) 0 0 / 176px 176px, var(--ground); }
 /* club: felt, a lamp over the table, the pieces around it */
 [data-theme=club] { --stuff: url(../img/felt.webp); --grain: url(../img/felt.webp); --gsize: 384px; } .lamp { background: radial-gradient(70% 46% at 50% -6%, rgba(190, 230, 190, .13), transparent 70%); }
 /* walnut: planks and inlaid wood */
@@ -285,7 +287,7 @@ main h1, main h2, main h3, main p:not(.bubble *):not(.habit), .meta, .link, .top
 :where(.swatch) { --grain: none; --gblend: soft-light; --frame: 0 0 0 1px rgba(0, 0, 0, .35); }
 /* small phones: the bar shrinks so the coach keeps his room */
 @media (max-height: 700px) and (min-height: 521px) and (max-width: 899px) { :root { --rest: 382px; } .fit .top, .fit .opp { min-height: 30px; margin-bottom: 4px; } .fit .top .link { min-height: 32px; padding: 4px 0; } .fit .dots { min-height: 20px; margin-bottom: 6px; } #gear { top: calc(var(--top) - 1px); } main.fit { padding-top: calc(var(--top) + 5px); } }
-.t3 > .talk .bubble { font-size: .78rem; line-height: 1.2; padding: 5px 9px; } .t3 > .talk .bubble .ask { font-size: .9rem; } .t3 > .talk { gap: 7px; } .t3 > .talk .coach svg { width: 32px; height: 32px; }
+.t3 > .talk .bubble { font-size: .78rem; line-height: 1.2; padding: 5px 9px; } .t3 > .talk .bubble .ask { font-size: .9rem; } .t3 > .talk { gap: 7px; }
 
 /* pieces with weight (js/motion.js) */
 .cg-wrap piece::before { transform-origin: 50% 86%; } piece.held::before { transform-origin: 50% 8%; transform: translateY(-9%) rotate(var(--swing, 0deg)) scale(1.24); filter: drop-shadow(0 9px 5px rgba(0, 0, 0, .38)); }
@@ -372,10 +374,12 @@ table.marks { width: 100%; border-collapse: collapse; margin: 14px 0; } .marks t
 @media (min-width: 1100px) { #gear { display: none; } .head, .fit .top, .fit .opp, .fit .dots { padding-right: 0; } }
 
 /* the coach and his masks, the opponents, opinions */
-.talk .coach.coach svg { animation: none; } .coach, .face, .poster { flex: none; display: block; } .poster svg { display: block; width: 100%; } .hello { margin: 14px 0 18px; max-width: 34rem; } .hello .bubble { padding: 11px 14px; } .hello .bubble p:not(.ask) { font-size: 1.05rem; } .talk.large .poster { width: min(36vw, 150px); } .talk.large { align-items: center; } .bubble .more { display: inline; min-height: 0; padding: 9px 4px; margin: -9px -2px; font-size: inherit; white-space: nowrap; }
+.talk .coach.coach svg { animation: none; } .coach, .face, .poster { flex: none; display: block; } .poster svg { display: block; width: 100%; } .hello { margin: 14px 0 18px; max-width: 34rem; } .hello .bubble { padding: 11px 14px; } .hello .bubble p:not(.ask) { font-size: 1.05rem; } .talk.large > .coach { width: min(36vw, 150px); } .talk.large { align-items: center; } .bubble .more { display: inline; min-height: 0; padding: 9px 4px; margin: -9px -2px; font-size: inherit; white-space: nowrap; }
 .disc { fill: #3f8f9f; } .disc { transition: fill .45s; } .back { fill: var(--ground); fill: color-mix(in srgb, var(--ground) 68%, #000); } .sign { color: var(--green); } .thin { stroke: var(--green); opacity: .8; } [data-theme=news] .back, [data-theme=hall] .back { fill: var(--green-wash); } [data-mood=think] .disc { fill: #4a6fb0; } [data-mood=warm] .disc { fill: #55ab62; } [data-mood=sad] .disc { fill: #b04a33; }
 .mask { transform: translate(14px, 92px) rotate(16deg); transform-origin: 80px 110px; transition: transform .26s cubic-bezier(.6, 0, .9, .5); } [data-mood=calm] .m-calm, [data-mood=think] .m-think, [data-mood=warm] .m-warm, [data-mood=sad] .m-sad { transform: none; transition: transform .45s .24s cubic-bezier(.2, 1.3, .45, 1); } [data-mood=think] .m-think { transform: translate(1px, 20px) rotate(5deg); } [data-mood=sad] .m-sad { transform: translate(0, 2px) rotate(3deg); } [data-mood=warm] .m-warm { transform: translate(1px, -2px) rotate(-3deg); }
 .eye, .peek, .tiny { transform-box: fill-box; transform-origin: center; } .vs .eye, .poster .eye, .peek { animation: wink 6s infinite; } @keyframes wink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.06); } } [data-mood=think] .m-think .fing { animation: drum .9s .8s ease-in-out infinite; } @keyframes drum { 0%, 45%, 100% { transform: none; } 20% { transform: translate(1.500px, -1.200px); } } .talk.good .m-warm .tilt { animation: laugh .3s .6s ease-in-out 4 alternate; } @keyframes laugh { to { transform: translateY(-2.200px); } } .talk.bad .tear { animation: tear 2.4s .7s ease-in 2; } @keyframes tear { 0% { opacity: 0; transform: translateY(-3px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(6px); } }
+/* he is as large as the row allows; when he has much to say, the text gets smaller, never he */
+.talk > .coach { align-self: flex-start; width: var(--coach); } .talk > .coach svg { width: 100%; height: auto; } :root { --coach: clamp(84px, 29vw, 128px); } .fit .talk > .coach { align-self: center; } @media (max-height: 700px) { :root { --coach: clamp(80px, 27vw, 104px); } } @media (min-width: 900px) { :root { --coach: 128px; } .fit .talk > .coach { align-self: flex-start; } } @media (max-height: 520px) and (min-width: 560px) { :root { --coach: 72px; } }
 /* only the big pictures move all the time */
 .stage .sign, .large .sign { transform-origin: 48px 38px; animation: turn 90s linear infinite; } .stage .sign.still { animation: none; } @keyframes turn { to { transform: rotate(360deg); } } .stage .fig, .large .fig { transform-origin: 48px 96px; animation: breathe 5s ease-in-out infinite; } @keyframes breathe { 50% { transform: scale(1.012, 1.022); } } .stage .tiny { animation: tiny 5.4s infinite; } @keyframes tiny { 0%, 70%, 100% { opacity: 1; } 80%, 90% { opacity: 0; } } .stage .flame { transform-origin: 48px 38px; animation: flick 1.1s ease-in-out infinite alternate; } .stage .f2 { animation-duration: .7s; } @keyframes flick { from { transform: scale(1, .95) skewX(-2deg); } to { transform: scale(1.02, 1.06) skewX(2.500deg); } } .stage .pulse { animation: pulse 2.6s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .35; } } .stage .slow { transform-origin: 48px 40px; animation: orbit 7s ease-in-out infinite; } @keyframes orbit { 50% { transform: rotate(14deg) scale(1.04, 1); } } .stage .snake { animation: slither 4.2s ease-in-out infinite; } @keyframes slither { 50% { transform: rotate(3.500deg) scale(1.02); } } .stage .wave { animation: wave 5s ease-in-out infinite; } @keyframes wave { 50% { transform: translate(8px, -2.500px); } } .bub { opacity: 0; } .stage .bub { animation: bub 3.6s ease-in infinite; } @keyframes bub { 15% { opacity: 1; } 80% { opacity: .8; } 100% { opacity: 0; transform: translateY(-20px); } }
 [data-motion=off] :is(.coach, .face, .poster) *, [data-motion=calm] :is(.coach, .face, .poster) * { animation: none !important; } [data-motion=off] :is(.mask, .disc) { transition: none !important; }
@@ -398,3 +402,11 @@ table.marks { width: 100%; border-collapse: collapse; margin: 14px 0; } .marks t
 textarea { font: inherit; width: 100%; padding: 10px 12px; border: 1.5px solid var(--rule); border-radius: 8px; background: var(--panel, var(--ground)); color: var(--ink); resize: vertical; }
 .sheet { max-height: calc(100dvh - 40px); overflow-y: auto; } .sheet .q { font-weight: 600; margin: 14px 0 6px; } .sheet .seg button { flex: 1; } .sheet > .main { margin-top: 12px; } .sheet > .link { display: block; margin: 6px auto 0; } .letter { white-space: pre-wrap; font: inherit; font-size: .88rem; color: var(--soft); margin: 4px 0; } .sheet summary { min-height: 40px; padding: 8px 0; cursor: pointer; color: var(--soft); } .small.bad { color: var(--red); min-height: 1.3em; margin: 4px 0; }
 .news .talk { margin-bottom: 10px; }
+/* inside a row of joined buttons the marker stays within its own button */
+.seg button:focus-visible { position: relative; z-index: 1; outline-width: 2px; outline-offset: -5px; }
+/* after an opening lesson the plan matters most: if it does not fit, the line under it goes */
+.done.t4 .small { display: none; } .done.t4 > .talk .bubble { font-size: .78rem; line-height: 1.2; padding: 5px 9px; } .done.t4 > .talk .bubble .ask { font-size: .9rem; } .done.t4 > .talk { gap: 7px; }
+/* every square in the result row has the same size, also the marks */
+.score i.mk { width: auto; height: auto; min-width: 0; margin: 0; border-radius: 5px; font-size: 1rem; }
+/* a text that does not fit can be scrolled: its last line fades, so you see that there is more */
+.fit .bubble.fade { -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), #0003); mask-image: linear-gradient(#000 calc(100% - 26px), #0003); }

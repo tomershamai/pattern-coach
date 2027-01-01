@@ -1,5 +1,5 @@
 // Keeps a copy of the app on the device so it opens without a connection.
-const CACHE = 'pattern-coach-43';
+const CACHE = 'pattern-coach-44';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/pieces.css', 'css/chessground.base.css', 'css/chessground.cburnett.css', 'css/familjen.woff2',
   'js/app.js', 'js/coach.js', 'js/says.js', 'js/share.js', 'js/core.js', 'js/ideas.js', 'js/ui.js', 'js/remember.js', 'js/bot.js', 'js/faces.js', 'js/look.js', 'js/scenes.js', 'js/motion.js', 'css/fredoka.woff2', 'css/pixelify.woff2', 'css/playfair.woff2', 'img/felt.webp', 'img/wood.webp', 'img/marble.webp', 'img/paper.webp', 'img/water.webp', 'js/play.js', 'js/pace.js', 'js/skills.js', 'js/profile.js', 'js/quiet.js', 'js/levels.js', 'js/marks.js', 'js/review.js', 'js/replay.js', 'js/endgames.js', 'js/endgames-view.js', 'js/openings.js', 'js/plans.js', 'js/openings-view.js', 'js/human.js', 'js/practice.js', 'js/practice-view.js', 'js/engine.js', 'js/analyse.js', 'js/focus.js', 'js/importer.js', 'js/puzzles.js', 'js/store.js',
   'vendor/chess.js', 'vendor/chessground.js', 'engine/stockfish-19-lite-single.js', 'engine/stockfish-19-lite-single.wasm', 'data/puzzles.json', 'data/puzzles-2.json', 'data/book.json', 'icons/icon-192.png'];

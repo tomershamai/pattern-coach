@@ -53,11 +53,18 @@ export function taken(fen, me) {
   const them = me === 'w' ? 'b' : 'w', mine = side(them), lost = side(me);
   return h('p', { class: 'meta took', role: 'img', 'aria-label': `Material: ${sum === 0 ? 'even' : sum > 0 ? 'you are ' + sum + ' ahead' : 'you are ' + -sum + ' behind'}` }, h('span', { class: 'grp' }, mine), sum ? h('b', { class: sum > 0 ? 'up' : 'dn' }, (sum > 0 ? '+' : '−') + Math.abs(sum)) : null, h('span', { class: 'grp far' }, lost));
 }
+// Opens a window without marking its first button: iPhones would draw a frame around it.
+// A double tap opens it only once; then the answer is false.
+export const openModal = d => {
+  const name = d.getAttribute('aria-label') || d.className; if ([...document.querySelectorAll('dialog[open]')].some(x => x !== d && (x.getAttribute('aria-label') || x.className) === name)) { d.remove(); return false; }
+  d.tabIndex = -1; d.showModal(); d.focus({ preventScroll: true }); return d; };
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const date = t => t ? new Date(t * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date';
 // A button that decides something works once, however fast it is tapped.
 export const once = f => { let done = false; return (...a) => { if (done) return; done = true; return f(...a); }; };
-let toastT; export function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3500); }
+// The one message box. It moves into whichever window is on top, so it is kept here and never looked up again.
+export const note = $('#toast');
+let toastT; export function toast(m) { const t = note; t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3500); }
 export const show = (...kids) => { main.classList.remove('solo', 'fit'); main.replaceChildren(...kids.flat(9).filter(Boolean)); };
 
 // Same, but everything stays on one screen: the board shrinks if needed and the buttons never move away.
@@ -65,11 +72,11 @@ export const showFit = (...kids) => { show(...kids); main.classList.add('fit'); 
 
 // ---------- the coach ----------
 // He looks at the board while he thinks; otherwise his face follows the answer.
-const mood = (tone, body) => tone || (/^(Let me (check|look)|They are thinking)|is thinking…$/.test(body || '') ? 'think' : '');
+const mood = (tone, body) => tone || (/^(Let me (check|look|think)|They are thinking)|is thinking…$/.test(body || '') ? 'think' : '');
 let full = false; export const setWords = v => { full = v === 'full'; };             // Settings: short or complete explanations
 // head: a few words, body: what the coach says, small: a side note, more: the complete text behind a short one
 export const talk = (head, body, { tone = '', small, extra, long, big } = {}) => {
-  const less = long && !full ? brief(body) : body, p = body && h('p', {}, less), more = less !== body && h('button', { class: 'link more', onclick: () => { p.textContent = body; } }, 'Tell me more'); if (more) p.append(' ', more);
+  const short = long && !full ? brief(body) : body, less = short === `${head}.` ? body : short, p = body && h('p', {}, less), more = less !== body && h('button', { class: 'link more', onclick: () => { p.textContent = body; } }, 'Tell me more'); if (more) p.append(' ', more);
   return h('div', { class: 'talk ' + tone + (big ? ' large' : '') }, coachFace(mood(tone, body), big ? 0 : 60), h('div', { class: 'bubble', 'aria-live': 'polite' }, head && h('p', { class: 'ask' }, head), p, small && h('p', { class: 'small quiet' }, small), extra));
 };
 export const acts = (...b) => h('div', { class: 'acts' }, b);
@@ -172,7 +179,7 @@ export function lineTab(kind, label, fen, moves, show, fallback, say) {
   const key = Math.min(show ? lead + show.step + (show.pre ? 0 : 1) : Math.min(lead + 1, mv.length), mv.length);
   return { kind, label, fens, sans, mv, key, show, said: !!say, cap: show?.short || fallback, say: say || (kind === 'bad' ? (fallback === 'No clear reason' ? 'Your position gets a little worse. Look at the next moves to see how.' : 'The problem comes a few moves later. Look at the next moves to see it.') : 'Look at the next moves to see what happens.') };
 }
-export const MISSED = { missed_capture: 'You missed a free piece', missed_tactic: 'You missed a tactic', missed_mate: 'You missed checkmate', wrong_capture: 'There was a better capture', endgame: 'Too slow' };
+export const MISSED = { missed_capture: 'You missed a free piece', missed_tactic: 'You missed a tactic', missed_mate: 'You missed checkmate', wrong_capture: 'You missed the best capture', endgame: 'Too slow' };
 export function fromEvent(ev, { reveal = true } = {}) {
   const l = lesson(ev), san = u => play(new Chess(ev.fen), u).san, tabs = [];
   const missed = !l.bad && (ev.pattern === 'missed_capture' && ev.piece === 'p' ? 'You missed a free pawn' : MISSED[ev.pattern]);
@@ -190,7 +197,8 @@ export async function judge(eng, fen, u, best) {
 return { ok, tab: Object.assign(d.tabs[0], { cue: d.cueFor === 'bad' ? d.cue : null }) };
 }
 // The bubble never changes size. If the coach has more to say than fits, the text gets a little smaller.
-const fitTalk = () => { const t = main.matches('.fit') && main.querySelector('.bubble'); if (!t) return; const box = t.parentElement.parentElement; box.classList.remove('t1', 't2', 't3'); for (const c of ['t1', 't2', 't3']) if (t.scrollHeight - t.clientHeight > 2) box.classList.add(c); };
+const fitTalk = () => { const t = main.matches('.fit') && main.querySelector('.bubble'); if (!t) return; const box = t.parentElement.parentElement; box.classList.remove('t1', 't2', 't3', 't4'); for (const c of ['t1', 't2', 't3', 't4']) if (t.scrollHeight - t.clientHeight > 2) box.classList.add(c);
+  const fade = () => t.classList.toggle('fade', t.scrollHeight - t.clientHeight - t.scrollTop > 3); fade(); t.onscroll = fade; };
 new MutationObserver(fitTalk).observe(main, { childList: true, subtree: true }); addEventListener('resize', fitTalk); document.fonts?.ready.then(fitTalk);
 const ICON = { back: 'M15 5l-7 7 7 7', fwd: 'M9 5l7 7-7 7', again: 'M5 12a7 7 0 1 0 2.5-5.4M5 4v4h4' };
 export const iconBtn = (label, icon, onclick, disabled, cls = '') => { const x = h('button', { class: 'ic ' + cls, 'aria-label': label, title: label, disabled, onclick }); x.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${ICON[icon]}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`; return x; };
@@ -203,31 +211,41 @@ export const iconBtn = (label, icon, onclick, disabled, cls = '') => { const x =
 //   only     no circular arrow: trying again has its own button
 //   live     you are in the middle of a game: the board stays where you are, and what could follow is only shown on request
 //   buttons  shown at the end of the button row
-export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, buttons = [], note, aside, quest, live, only } = {}) {
+//   from     how many moves of the first line are on the board already, because you just played them: they are not taken back
+export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, buttons = [], note, aside, quest, live, only, from = 0 } = {}) {
   spec = { ...spec, tabs: [...spec.tabs] };
-  const box = h('div', { class: 'demo' }); const start = spec.tabs[0].fens[0].split(' ')[1]; let t = spec.tabs[0], k = 0, timer = 0, intro = lead, tried = false, preview = false, main0 = null;      // main0: where to return to after trying your own reply
+  const box = h('div', { class: 'demo' }); const start = (explore?.fen || spec.tabs[0].fens[0]).split(' ')[1]; let t = spec.tabs[0], k = 0, timer = 0, intro = lead, tried = false, preview = false, main0 = null, found = 0;      // found: the move you just played yourself. main0: where to return to after trying your own reply
+  // The explanation waits until the moves you played are on the board; marks that belong to an earlier position are left out.
+  const made = (x, n = 1) => { if (x.key < n) Object.assign(x, { key: n, show: null }); return x; };
+  if (from) made(spec.tabs[0] = { ...spec.tabs[0] }, from);
   const me = () => t.fens[0].split(' ')[1], stop = () => { clearTimeout(timer); timer = 0; };
   // In a replay it is sometimes your turn. Play something else there and see what they would do about it.
   const canTry = () => !!explore?.engine && k > 0 && k < t.fens.length && t.fens[k].split(' ')[1] === start && !new Chess(t.fens[k]).isGameOver();
   const branch = async u => {
-    stop(); const F = t.fens[k], san = play(new Chess(F), u).san, from = main0 || { t, k }, eng = explore.engine();
-    b.set(after(F, u), { last: sq2(u) }); box.replaceChildren(talk(null, `${san}? Let me check…`), acts(h('button', { class: 'main', onclick: () => back(from) }, 'Back to the moves')));
+    stop(); if (u === t.mv[k]) return follow(); const F = t.fens[k], san = play(new Chess(F), u).san, from = main0 || { t, k }, eng = explore.engine();
+    b.set(after(F, u), { last: sq2(u) }); box.replaceChildren(talk(null, `${san}? Let me check…`), acts(h('button', { class: 'main', onclick: () => back(from) }, 'Go back')));
     let first, best, rep; try { first = explore.best || await eng.eval(explore.fen, 100000, true); best = await eng.eval(F, 100000, true); rep = await eng.eval(after(F, u), 100000, true); } catch { return back(from); }
     if (!box.isConnected || t.fens[k] !== F) return;
     const named = await classifyDeep(F, u, best, rep, eng, true).catch(() => ({ pattern: 'drift' })); if (!box.isConnected || t.fens[k] !== F) return;
     const now = Math.round(100 - winPct(rep.score)), was = Math.round(winPct(first.score)), holds = was - now < 8 || now >= 60, over = new Chess(after(F, u)).isGameOver();
     const x = over ? lineTab(holds ? 'good' : 'bad', san, F, [u], null, 'The game ends here') : holds ? lineTab('good', san, F, [u, ...rep.pv], null, 'This move works', `After ${san}, your chance to win is still about ${now}%.`)
       : fromEvent({ fen: F, uci: u, loss: Math.max(0, winPct(best.score) - now), best, reply: rep, ...named }).tabs[0];
-    if (!holds && !over && !x.said) Object.assign(x, { cap: 'Your position is still worse', say: `Your chance to win is about ${now}%. Before the mistake, it was ${was}%.` });
+    if (!holds && !over && (!x.said || winPct(best.score) - now < 6)) Object.assign(x, { said: true, cap: 'Your position is still worse', say: `Your chance to win is about ${now}%. Before the mistake, it was ${was}%.` });
+    if (holds || over || !x.key) Object.assign(x, { key: 1, show: null });      // the board stays at your move: the reason may be about the position before it
     main0 = from; intro = holds ? `${san} works` : `${san}?`; run(x, 1);
+  };
+  // You played the move of the line yourself: go on from there, with their reply, so you can keep playing.
+  const follow = () => {
+    k++; found = k; paint(); const go = () => { if (!box.isConnected || k >= t.mv.length) return; if (document.querySelector('dialog[open]')) { timer = setTimeout(go, 600); return; } k++; paint(); if (k < t.key) timer = setTimeout(go, canTry() ? 2200 : 1000); };
+    if (k !== t.key) timer = setTimeout(go, 1500);
   };
   const back = o => { stop(); main0 = null; t = o.t; k = o.k; intro = null; paint(); };
   const told = () => {                              // what the coach says at this point of the line
     const yours = (k - 1) % 2 === 0, san = t.sans[k - 1], tone = t.kind;
-    if (k === t.key) return talk(t.cap, t.say, { tone, long: true });
+    if (k === t.key) return tone === 'good' && intro && !preview && !main0 ? talk(intro, t.said ? t.say : `${t.cap}.`, { tone, long: true }) : talk(t.cap, t.say, { tone, long: true });
     if (!k) return talk(preview ? 'What can happen next' : intro || (t.kind === 'bad' ? `Let's look at ${t.label}` : `Try ${t.label}`), aside && intro ? aside : quest && hidden && t.said && t.kind === 'bad' ? `${t.cap}. Watch the board.` : 'Watch the board.', { tone });
-    const takes = san.includes('x'), who = yours ? 'You' : 'They';
-    return talk(preview ? 'What can happen next' : k < t.key && intro ? intro : null, k === 1 ? `${yours ? 'You' : 'They'} ${takes ? 'take' : 'play'} ${san}.` : yours ? `Your best reply is ${san}.` : `They could ${takes ? 'take' : 'play'} ${san}${san.endsWith('#') ? '. Checkmate' : ''}.`, { tone, small: canTry() ? 'Do you want to play another move here? Move the piece.' : null });
+    if (found === k) return talk('Correct', `${san} is the best move here.`, { tone: 'good' });
+    return talk(preview ? 'What can happen next' : k === 1 && k < t.key && intro ? intro : null, k === 1 ? (yours && intro?.includes(san) ? 'Now watch the next moves.' : `${yours ? 'You' : 'They'} play ${san}.`) : yours ? `Your best reply is ${san}.` : `They could play ${san}${san.endsWith('#') ? '. Checkmate' : ''}.`, { tone, small: canTry() ? 'You can play your own move here.' : null });
   };
   // In a game: your move on the board, an arrow for the danger, and the reason in words.
   const row = () => quest && hidden ? [h('button', { onclick: reveal }, 'Show answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Try a move')] : buttons;
@@ -237,33 +255,35 @@ export function demo(b, spec, { auto = true, lead, explore, hidden, onFound, but
     box.replaceChildren(talk(intro || (bad ? `${t.label}?` : t.label), t.said ? `${t.say}` : bad ? 'This is a mistake, but the problem comes a few moves later.' : t.cap, { tone: t.kind, long: true }), note || '',
       acts(t.mv.length > 1 ? h('button', { onclick: () => { preview = true; b.el.classList.add('whatif'); run(t); } }, 'Show why') : null, row()));
   };
+  const more = () => !live && !(quest && hidden && !tried) && buttons.length > 0;      // going on is always possible, also while you try something
   const paint = () => {
     const at = k === t.key && t.show;
     b.set(t.fens[k], { onMove: canTry() ? branch : undefined, last: k ? sq2(t.mv[k - 1]) : undefined, hit: at ? t.show.hit : [], arrows: at ? (t.show.arrows || []).map(a => [a, t.kind === 'bad' ? 'red' : 'green']) : !k && t.mv.length ? [[t.mv[0], t.kind === 'bad' ? 'red' : 'green']] : [] });
     box.replaceChildren(told(), note || '',
-      spec.tabs.length > 1 && !live && !main0 ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which move to look at' }, spec.tabs.map(x => h('button', { class: x.kind, 'aria-pressed': String(x === t), onclick: () => { intro = null; run(x); } }, x.kind === 'bad' ? '✕ ' : '✓ ', x.label))) : '',
-      acts(iconBtn('Back', 'back', () => { stop(); k--; paint(); }, k === 0), iconBtn('Forward', 'fwd', () => { stop(); k++; paint(); }, k === t.mv.length),
-        main0 ? h('button', { class: 'main', onclick: () => back(main0) }, 'Back to the moves') : preview ? h('button', { class: 'main', onclick: still }, 'Back to the game') : quest && hidden ? [h('button', { onclick: reveal }, 'Show answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Try a move')]
-          : [explore && !only ? iconBtn('Try again', 'again', tryMove, false, 'again') : null, hidden ? h('button', { onclick: reveal }, 'Show answer') : null, buttons]));
+      !live && !main0 && !preview && (spec.tabs.length > 1 || hidden) ? h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which move to look at' }, (spec.tabs.length > 1 ? spec.tabs : []).map(x => h('button', { class: x.kind, 'aria-pressed': String(x === t), onclick: () => { intro = null; run(x); } }, x.kind === 'bad' ? '✕ ' : '✓ ', x.label)), hidden ? h('button', { onclick: reveal }, 'Show answer') : null) : '',
+      acts(iconBtn('Back', 'back', () => { stop(); found = 0; k--; paint(); }, k === 0), iconBtn('Forward', 'fwd', () => { stop(); found = 0; k++; paint(); }, k === t.mv.length),
+        main0 ? [h('button', { class: more() ? '' : 'main', onclick: () => back(main0) }, 'Go back'), more() && buttons] : preview ? h('button', { class: 'main', onclick: still }, 'Back to the game') : hidden && !live ? [h('button', { class: quest && !tried ? 'main' : 'again', onclick: tryMove }, quest && !tried ? 'Try a move' : 'Try again'), quest && !tried ? null : buttons]
+          : quest && hidden ? [h('button', { onclick: reveal }, 'Show answer'), h('button', { class: 'main', onclick: tryMove }, tried ? 'Try again' : 'Try a move')]
+          : [explore && !only ? iconBtn('Try again', 'again', tryMove, false, 'again') : null, buttons]));
   };
   const reveal = () => { main0 = null; const a = hidden; hidden = null; intro = null; Object.assign(spec, { cue: a.cue, cueFor: a.cueFor }); for (const x of a.tabs) if (!spec.tabs.some(y => y.label === x.label)) spec.tabs.push(x); t = spec.tabs.find(x => x.kind === 'good') || spec.tabs.at(-1); if (live) { intro = `${t.label} was the best move`; still(); } else run(t); };
   const tryMove = () => {
     stop(); main0 = null;
-    const wait = (head, body) => box.replaceChildren(talk(head, body), acts(h('button', { onclick: () => live ? still() : run(t) }, 'Cancel'), quest && hidden ? h('button', { onclick: reveal }, 'Show answer') : buttons));
+    const wait = (head, body) => box.replaceChildren(talk(head, body), acts(hidden && !live ? null : h('button', { onclick: () => live ? still() : run(t) }, 'Back'), hidden ? h('button', { onclick: reveal }, 'Show answer') : null, live ? null : buttons));
     const want = () => b.set(explore.fen, { last: explore.last, onMove: async u => {
       box.replaceChildren(talk(null, 'Let me check…')); b.set(after(explore.fen, u), { last: sq2(u) });
       let r; try { r = await judge(explore.engine(), explore.fen, u, explore.best); } catch { wait('I could not check this move', 'Please try again.'); return want(); }
       if (!box.isConnected) return;
-      tried = true; const x = r.tab, same = spec.tabs.find(y => y.label === x.label);
-      if (!same) spec.tabs = [...spec.tabs.filter(y => !y.extra), Object.assign(x, { extra: true })];   // keep the row short: one extra try at a time
+      tried = true; const x = r.tab, same = spec.tabs.find(y => y.label === x.label) || hidden?.tabs.find(y => y.label === x.label); if (same) r.ok = same.kind === 'good';      // a move keeps its first verdict
+      if (!spec.tabs.includes(same)) spec.tabs = [...spec.tabs.filter(y => !y.extra), Object.assign(same || x, { extra: true })];   // keep the row short: one extra try at a time
       intro = r.ok ? 'Yes, this move works' : 'This move has a problem too';
-      if (r.ok) { hidden = null; onFound?.(u); } if (live) { t = same || x; still(); } else run(same || x);
+      if (r.ok) { hidden = null; onFound?.(u); } if (live) { t = same || x; still(); } else run(made(same || x), 1);
     } });
-    quest && hidden ? wait(quest, 'Play it on the board.') : wait('Try another move', 'Play any move. I will show you what happens.'); want();
+    quest && hidden ? wait(quest, 'Play it on the board.') : hidden ? wait('Try again', 'Find a better move. You can try as often as you want.') : wait('Try another move', 'Play any move. I will show you what happens.'); want();
   };
   // Always from the first position, also when the device has animations switched off: pieces then jump instead of glide.
-  const run = (x, from = 0) => { stop(); t = x; k = Math.min(from, x.key); paint(); const go = () => { if (k >= t.key || !box.isConnected) return; if (document.querySelector('dialog[open]')) { timer = setTimeout(go, 600); return; } k++; paint(); timer = setTimeout(go, canTry() ? 2200 : 1000); }; if (k < t.key) timer = setTimeout(go, from ? 1000 : 1600); };
-  if (live) still(); else if (auto) run(t);                               // straight away, so nothing flickers between moves
+  const run = (x, from = 0) => { stop(); found = 0; t = x; k = Math.min(from, x.key); paint(); const go = () => { if (k >= t.key || !box.isConnected) return; if (document.querySelector('dialog[open]')) { timer = setTimeout(go, 600); return; } k++; paint(); timer = setTimeout(go, canTry() ? 2200 : 1000); }; if (k < t.key) timer = setTimeout(go, from ? 1000 : 1600); };
+  if (live) still(); else if (auto) run(t, from);                               // straight away, so nothing flickers between moves
   else { paint(); b.set(t.fens[0], { arrows: spec.tabs.map(x => [x.mv[0], x.kind === 'bad' ? 'red' : 'green']) }); box.querySelector('.talk').replaceWith(talk(t.cap, t.say, { tone: t.kind, long: true })); }
   return box;
 }

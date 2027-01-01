@@ -95,7 +95,7 @@ const AIR = {
   midnight: () => { const r = rnd(17); return Array.from({ length: 26 }, () => `<b class="star" style="left:${(r() * 100).toFixed(1)}%;top:${(r() * 55).toFixed(1)}%;--s:${(1 + r() * 1.1).toFixed(1)}px"></b>`).join(''); },
   candy: () => '<i class="stripes"></i>', pocket: () => '<i class="scan"></i>', news: () => '<i class="fold"></i>',
 };
-export const floor = id => `<svg class="floor" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true"${id === 'pocket' ? ' shape-rendering="crispEdges"' : ''}>${FLOOR[id]()}</svg>`;
+export const floor = id => `<svg class="floor" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true"${id === 'pocket' ? ' shape-rendering="crispEdges"' : ''}>${FLOOR[id]?.() || ''}</svg>`;
 export function setScene(id) {
   let el = document.getElementById('scene'); if (!el) { el = document.createElement('div'); el.id = 'scene'; el.setAttribute('aria-hidden', 'true'); document.body.prepend(el); }
   if (el.dataset.id === id) return; el.dataset.id = id; el.innerHTML = (AIR[id]?.() || '') + floor(id);
