@@ -183,6 +183,7 @@ def deep(n, col):
         tri = f'M{X - .95} 14V9.700H{X - 4.300}Q{X - 6.900} 9.700 {X - 6.900} 7V3.800L{X - 8.300} 4.300 {X - 5.900} .800 {X - 3.700} 4.300 {X - 5} 3.800V6.700Q{X - 5} 7.700 {X - 4} 7.700H{X - .95}V3.300L{X - 2.300} 3.800 {X} -.200 {X + 2.300} 3.800 {X + .95} 3.300V7.700H{X + 4}Q{X + 5} 7.700 {X + 5} 6.700V3.800L{X + 3.700} 4.300 {X + 5.900} .800 {X + 8.300} 4.300 {X + 6.900} 3.800V7Q{X + 6.900} 9.700 {X + 4.300} 9.700H{X + .95}V14z'
         o += stem(3.700, 25, r, s) + slab(5.400, 24.300, 1.800, G, s, .7, .7) + f'<g transform="translate(0 1.200)">{p(tri, G, s, .85)}</g>' + lathe([(1.200, 11.500), (4.600, 11.700, 6, 12.800, 6.600, 15)], s=s) + lathe([(7.900, 14.700), (6.300, 17, 5.200, 20, 4.700, 23)], s=s) + slab(8.100, 13.800, 1.900, G, s, .8, .8) + slab(7, 22.300, 2.300, s=s)
     return piece(m, T, o)
+# --- medieval: sculpted in 3D by tools/medieval.cpp and medieval.py, stored as pictures in img/medieval
 # --- cats
 def cats(n, col):
     w = col == 'white'; x, y, g = FACE[n]; f, s = BODY[col]; f = '#fffaf2' if w else '#2c2a30'; ear, eye, wh = ('#ff9fb2', '#3f9b5a', '#4a4038') if w else ('#a0617a', '#ffd23f', '#c9c4d2'); k = .82 if n == 'pawn' else 1; o = ''
@@ -194,7 +195,7 @@ def cats(n, col):
     if n == 'knight': return o + p('M20.500 8.600l2-3.600 1.700 3.400z', ear) + f'<ellipse cx="17.800" cy="14.800" rx="2" ry="2.300" fill="{eye}" stroke="{s}" stroke-width=".8"/><ellipse cx="17.500" cy="14.800" rx=".7" ry="1.900" fill="#12100f"/>' + p('M7.600 22.300l1.700-.9.3 1.700z', '#ff8fa6') + p('M12 22.700l7 .3M12 24.500l6.500 1.900', s=wh, w=.9) + p('M27 13q3 3 3.600 6M30 21.500q1 3 1 6', s=wh, w=1.300, x='opacity=".5"')
     for q in (-1, 1): o += f'<ellipse cx="{x + q * g * .43:.2f}" cy="{y:.2f}" rx="{2 * k:.2f}" ry="{2.3 * k:.2f}" fill="{eye}" stroke="{s}" stroke-width=".8"/><ellipse cx="{x + q * g * .43:.2f}" cy="{y:.2f}" rx="{.65 * k:.2f}" ry="{1.9 * k:.2f}" fill="#12100f"/>' + p(f'M{x + q * 3.200 * k:.2f} {y + 3.600 * k:.2f}l{q * 5 * k:.2f} {-.7 * k:.2f}M{x + q * 3.200 * k:.2f} {y + 4.700 * k:.2f}l{q * 4.800 * k:.2f} {1 * k:.2f}', s=wh, w=.8)
     return o + p(f'M{x - 1.1 * k:.2f} {y + 2.700 * k:.2f}h{2.200 * k:.2f}l{-1.100 * k:.2f} {1.300 * k:.2f}z', '#ff8fa6') + p(f'M{x} {y + 4 * k:.2f}q{-.3} {1.500 * k:.2f} {-1.800 * k:.2f} {1.300 * k:.2f}M{x} {y + 4 * k:.2f}q.3 {1.500 * k:.2f} {1.800 * k:.2f} {1.300 * k:.2f}', s=wh, w=1)
-SETS = dict(carved=carved, modern=modern, space=space, robots=robots, gothic=spooky, samurai=samurai, egypt=egypt, deep=deep, cats=cats)
+SETS = dict(carved=carved, modern=modern, space=space, robots=robots, gothic=spooky, samurai=samurai, medieval=None, egypt=egypt, deep=deep, cats=cats)
 def url(svg, box='0 0 45 45'): return 'url("data:image/svg+xml,' + U.quote(re.sub(r'(\.\d*?[1-9])0+(?=\D)', r'\1', f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}">{svg}</svg>'), safe="/:=' ,.()").replace("'", '%27') + '")'
 cb = open('css/chessground.cburnett.css').read(); pics = []; out = "/* Made by tools/pieces.py. The picture sits on ::before, so a piece can lean and swing without moving off its square. */\n.cg-wrap piece { background-image: none !important; }\n.cg-wrap piece::before { content: ''; position: absolute; inset: 0; background: var(--pc) center / cover no-repeat; }\n"
 for n in KEY:
@@ -202,6 +203,6 @@ for n in KEY:
         base = re.search(r'piece\.%s\.%s\s*\{\s*background-image:\s*(url\((["\']?).*?\2\))' % (n, col), cb, re.S)[1]; k = KEY[n] + col[0]
         pics.append(f'--classic-{k}: {base};'); out += f'.cg-wrap piece.{n}.{col} {{ --pc: var(--classic-{k}); }} [data-set=classic] .tk.{KEY[n]}.{t}, .swatch .tk.{KEY[n]}.{t}:where(*) {{ background-image: var(--classic-{k}); }}\n'
         for sid, fn in SETS.items():
-            pics.append(f'--{sid}-{k}: {url(fn(n, col), "0 0 45 45" if sid == "cats" else "1.5 .4 42 42")};')
+            pics.append(f'--{sid}-{k}: {url(fn(n, col), "0 0 45 45" if sid == "cats" else "1.5 .4 42 42")};' if fn else f'--{sid}-{k}: url(../img/{sid}/{k}.webp);')
             out += f'[data-pieces={sid}] .cg-wrap piece.{n}.{col} {{ --pc: var(--{sid}-{k}); }} [data-set={sid}] .tk.{KEY[n]}.{t}, [data-pieces={sid}] .tk.{KEY[n]}.{t}:not([data-set] *) {{ background-image: var(--{sid}-{k}); }}\n'
 out += ':root {\n' + '\n'.join(pics) + '\n}\n'; open('css/pieces.css', 'w').write(out); print(len(out) // 1024, 'KB')

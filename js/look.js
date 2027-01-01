@@ -16,7 +16,7 @@ export const THEMES = [
   T('hall', 'Marble hall', { ground: '#ece9e2', sheet: '#f9f7f2', ink: '#23201b', soft: '#565145', rule: '#cbc4b5', green: '#5a4212', 'on-green': '#fff9ea', 'green-wash': '#e9dfc4', edge: '#2e2107', light: '#f5f3ee', dark: '#93a79e', good: '#1d6b3a', 'on-good': '#ffffff', 'good-wash': '#cfe6d5', red: '#9f231a', 'red-wash': '#f3d5d1', clock: '#855700', scheme: 'light', dot: '30, 40, 35' }),
 ];
 const BASE = { good: '#8ccb9c', 'on-good': '#10201a', 'good-wash': '#274233', red: '#ff9185', 'red-wash': '#4a2623', clock: '#eab755', scheme: 'dark', dot: '211, 216, 191' };
-export const PIECES = [['classic', 'Classic'], ['carved', 'Ivory and ebony'], ['modern', 'Brass and steel'], ['space', 'Cosmos'], ['robots', 'Automatons'], ['gothic', 'Gothic'], ['samurai', 'Samurai'], ['egypt', 'Egypt'], ['deep', 'The deep'], ['cats', 'Cats']];
+export const PIECES = [['classic', 'Classic'], ['carved', 'Ivory and ebony'], ['modern', 'Brass and steel'], ['space', 'Cosmos'], ['robots', 'Automatons'], ['gothic', 'Gothic'], ['samurai', 'Samurai'], ['medieval', 'Medieval'], ['egypt', 'Egypt'], ['deep', 'The deep'], ['cats', 'Cats']];
 export const pieceSet = id => ({ bold: 'carved', googly: 'modern' })[id] || (PIECES.some(x => x[0] === id) ? id : 'classic');   // two early sets were replaced
 const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)).join(', ');
 export function cssOf(t) {

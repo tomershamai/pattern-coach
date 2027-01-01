@@ -32,7 +32,7 @@ import { loadLibrary, buildSession, grade, fetchLichess, trainable, JUDGED } fro
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav');
 const S = { store: null, user: '', games: [], items: [], library: [], focus: {}, set: {}, news: [], job: null, error: '', view: 'home' };
-const VERSION = 44;
+const VERSION = 45;
 const DEFAULTS = { words: 'short', classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700, partner: 'auto', strict: 'normal', strictOpen: 'calm', plan: 'short' };
 
 // ---------- small helpers ----------

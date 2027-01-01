@@ -173,7 +173,7 @@ test('themes: readable text, clear squares, and right never looks like wrong', (
   for (const t of THEMES) { const v = Object.fromEntries(cssOf(t).split(';').map(x => x.split(/:(.*)/).slice(0, 2).map(y => y.replace('--', '')))), ok = (a, b, n) => assert.ok(C(v[a], v[b]) >= n, `${t.id} ${a} on ${b} ${C(v[a], v[b]).toFixed(2)}`);
     for (const bg of ['ground', 'sheet']) for (const fg of ['ink', 'soft', 'green', 'good', 'red']) ok(fg, bg, 4.5);
     ok('on-green', 'green', 4.5); ok('on-good', 'good', 4.5); ok('good', 'good-wash', 4.5); ok('red', 'red-wash', 4.5); ok('green', 'green-wash', 4.5); ok('sq-light', 'sq-dark', 1.8); }
-  assert.equal(new Set(THEMES.map(t => t.id)).size, THEMES.length); assert.equal(THEMES.length, 11); assert.equal(PIECES.length, 10);
+  assert.equal(new Set(THEMES.map(t => t.id)).size, THEMES.length); assert.equal(THEMES.length, 11); assert.equal(PIECES.length, 11);
 });
 test('practice: opponents castle about as often as people do', () => {
   const net = parseNet(new Uint8Array(fs.readFileSync(new URL('../data/human-1300.bin', import.meta.url)))), p = (line, san) => { const c = new Chess(), h = line.split(' ').map(s => { const m = c.move(s); return m.from + m.to; }); return guess(net, h).find(x => x.san === san).p; };
