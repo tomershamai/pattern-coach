@@ -21,7 +21,7 @@ In this folder run `python serve.py`, then open http://localhost:8000. Opening i
 - The "why" texts in `js/ideas.js` are worked out from the board and the engine line. When nothing can be proven, the app says so.
 
 ## Bots, coach and openings
-- Bots pick from Stockfish's scored moves; the level sets how often they slip. `rate` in `js/bot.js` is measured: costly moves per 100 when the bot plays itself. They have no real rating.
+- Opponents choose among the moves that people of their rating play (Maia networks). From 1950 up a very short look by Stockfish removes the worst ones. Their levels are fitted to real players, see docs/FINDINGS.md, 21. `js/bot.js` also holds the older way, used when a network file is missing.
 - The coach steps in when a move costs 12 or more points of winning chances.
 - Opening lines are in `js/openings.js`. `tools/check-openings.mjs` checks every taught move with Stockfish.
 - The bars in the Openings tab compare each opening's results below a 1000 rating with the average for that side: LWSED (3.06M Lichess games, September 2026), Chessigma (Chess.com games, October 2025 to October 2026) and Chessbook. The numbers are in `EDGE` in `js/openings.js`.

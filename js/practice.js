@@ -13,26 +13,36 @@ export const toLichess = r => Math.round(r < 800 ? 1150 - (800 - r) * .75 : r < 
 export const fromLichess = r => Math.round(r < 1150 ? 800 - (1150 - r) / .75 : r < 1455 ? 800 + (r - 1150) / .7625 : 1200 + (r - 1455) / .77);
 export const NETS = [1100, 1300, 1500, 1700, 1900];
 // Below the weakest network, people's choices are more scattered. 1.25 fitted best on 958 moves by real opponents rated 340 to 430.
-// Chosen characters: network and how scattered its choices are. Strength was checked by letting each play itself (costly moves per 100).
-// Third: how often a character looks again for a blunder before moving. Fourth: how unlikely a move may be.
-// Fifth: how much a move may lose when it looks again, in win-chance points. Sixth: how long it looks.
-export const CAST = { pip: [1100, 2.2, 0, .07], dana: [1100, 1.25, 0], omri: [1300, .8, 0], noa: [1500, .5, .66], viktor: [1700, .35, .88], stone: [1900, .3, 1, .12, 4], tangle: [1900, .3, 1, .12, 1.5, 120000],
-  plume: [1100, 1.7, 0, .1], pepper: [1100, 1, .05], button: [1300, .65, .34], salt: [1700, .5, .7], bolt: [1900, .35, .95, .12, 5] };
+// Chosen characters: network, how scattered its choices are, how often it looks again for a blunder, and how unlikely a move may be.
+// Each was fitted to real players of its rating on 720 positions: the same share of best moves, the same loss per move and as many big mistakes (docs/FINDINGS.md, 21).
+// So nobody looks again any more: that made them play the computer's move far more often than people do.
+export const CAST = { pip: [1100, 2.2, 0, .07], plume: [1100, 1.7, 0, .1], dana: [1100, 1.25, 0], pepper: [1100, 1.12, 0], omri: [1100, .95, 0], button: [1300, 1.1, 0], noa: [1300, .9, 0], salt: [1500, 1, 0], viktor: [1500, .85, 0], bolt: [1700, 1, 0], stone: [1700, .7, 0], tangle: [1900, 1, 0], tyrant: [1900, 1, 0], splice: [1900, 1, 0] };
 // Keeps the human-like choices that lose nothing. Above 1900 there is no network of human moves, so stronger players are made this way.
 export async function careful(people, fen, engine, tol = 8, nodes = 30000) {
   const v = await engine.moves(fen, 24, nodes), top = v.length ? winPct(v[0].score) : 0, ok = new Set(v.filter(x => top - winPct(x.score) < tol).map(x => x.uci)), k = people.filter(m => ok.has(m.uci));
   return k.length ? k : v[0] ? [{ ...people.find(m => m.uci === v[0].uci), uci: v[0].uci, san: play(new Chess(fen), v[0].uci).san, p: 1 }] : people;
 }
+// Stronger than the strongest network. They do not play the computer's first choice: among good moves, the one that people like most has the best chance.
+// like: how much the human choice counts. tau: how fast a move loses its chance for every point of winning chance that it gives away.
+// nodes: how far they look. It is short on purpose: they see a piece that hangs, and sometimes miss a long or quiet idea, like people.
+export const STRONG = { tangle: { like: 1, tau: 8, nodes: 1500 }, tyrant: { like: 1.2, tau: 8, nodes: 3000 }, splice: { like: 1, tau: 5, nodes: 4000 } };
+export async function blend(people, fen, engine, { like, tau, nodes }, rnd = Math.random) {
+  const v = await engine.moves(fen, 10, nodes), win = v[0] ? winPct(v[0].score) : 0, far = win > 85 || win < 15, num = s => s.mate !== undefined ? (s.mate > 0 ? 3000 - s.mate * 50 : -3000 - s.mate * 50) : s.cp;
+  if (!v.length) return people[0].uci;
+  const l = v.map(x => { const lose = win - winPct(x.score) + (far ? (num(v[0].score) - num(x.score)) / 60 : 0); return { uci: x.uci, w: (people.find(m => m.uci === x.uci)?.p + .004 || .004) ** like * Math.exp(-lose / tau) }; });      // in a won or lost position the winning chance hardly moves, so material counts too
+  return pickBy(l, x => x.w, rnd).uci;
+}
 export async function person(id, people, fen, engine, rnd = Math.random) {
+  if (STRONG[id]) return blend(people, fen, engine, STRONG[id], rnd);
   const [, temp, care, low, tol, nodes] = CAST[id], l = rnd() < care ? await careful(people, fen, engine, tol, nodes) : people;
   return reply({ fen, people: l, temp, low, rnd }).uci;
 }
 export function level(games, pick) {
-  if (CAST[pick]) return { rating: null, pick, net: CAST[pick][0], temp: CAST[pick][1], care: CAST[pick][2], tol: CAST[pick][4], nodes: CAST[pick][5] };
+  if (CAST[pick]) return { rating: null, pick, strong: STRONG[pick], net: CAST[pick][0], temp: CAST[pick][1], care: CAST[pick][2], tol: CAST[pick][4], nodes: CAST[pick][5] };
   const r = [...games].sort((a, b) => b.endTime - a.endTime).slice(0, 20).map(g => +g.oppRating).filter(x => x > 0);
   if (!r.length) return { rating: null, net: 1100, temp: 1 };
   const rating = Math.round(r.reduce((a, b) => a + b, 0) / r.length), l = toLichess(rating);
-  return { rating, net: NETS.reduce((a, b) => (Math.abs(b - l) < Math.abs(a - l) ? b : a)), temp: l < 1000 ? 1.25 : 1, care: Math.max(0, Math.min(.6, (l - 1900) / 1000)) };
+  return { rating, strong: rating >= 2200 ? STRONG.splice : rating >= 2025 ? STRONG.tyrant : undefined, net: NETS.reduce((a, b) => (Math.abs(b - l) < Math.abs(a - l) ? b : a)), temp: l < 1000 ? 1.25 : 1, care: Math.max(0, Math.min(.6, (l - 1900) / 1000)) };
 }
 
 // ---------- what is known about the opening ----------

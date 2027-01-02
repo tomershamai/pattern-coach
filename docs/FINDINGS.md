@@ -170,3 +170,27 @@ Nobody has a playing habit. They choose among the moves that people of their lev
 
 ## 18. Shorter explanations (version 43)
 On 2377 explanations from real games: the middle one went from 21 words to 10 or 11, and the longest from 52 to 18. The complete text is behind "Tell me more".
+
+## 19. Openings by level (versions 46 to 48)
+4.5 million rated Lichess games (December 2026, CC0). How rare the position of a listed mistake is comes from 184,000 of them. Results of the Italian Game used to count every game with e4 e5; now only games that reach it.
+
+## 20. Review with 25 simulated players (version 47)
+Five personalities at 300, 700, 1100, 1500 and 2000. What changed after it: search that ignores accents and apostrophes, labels that do not contradict each other, five key moments first, fewer "is it safe?" questions from 1400 up, 576 deep puzzles (Lichess, CC0), fast mode, a short session, a calmer coach.
+
+## 21. Opponents that play like people (version 48)
+5,760 positions from rated games, 720 for each of eight levels, scored with Stockfish. Only positions that were not decided yet.
+
+| Players rated about | Best move | Lost chance to win per move | Big mistakes |
+|---|---|---|---|
+| 400 | 30% | 9.3 | 28% |
+| 700 | 33% | 7.4 | 24% |
+| 1000 | 33% | 6.1 | 20% |
+| 1300 | 34% | 5.8 | 18% |
+| 1600 | 38% | 5.1 | 17% |
+| 1900 | 41% | 3.9 | 11% |
+| 2100 | 39% | 3.9 | 11% |
+| 2300 | 45% | 3.3 | 9% |
+
+Before, the opponents from about 850 up looked again for blunders with Stockfish. Void (1950) then played the best move in 67% of the positions and lost 0.8 per move: much more like a computer than a person of 1950. Gravel (1650): 61% and 1.3.
+Now the networks choose alone up to 1650, and they fit people of their level closely without any help. Above that there is no network, so a very short look by Stockfish removes the worst moves, and the human choice decides between the rest: Void 41% and 3.9, Tyrant (2100) 40% and 3.5, Splice (2300) 42% and 3.3.
+Strength here means: the same quality of moves as people of that rating. Nobody has played them in rated games, so expect an error of 150 to 200 points.

@@ -403,8 +403,24 @@ test('two devices: progress survives the trip, nothing is lost, and twice change
 test('opinion: the letter holds only what the player sees', () => {
   const t = letter({ answers: { useful: 'Yes' }, text: ' Nice ', facts: facts({ log: { a: { train: 5, right: 3 } }, rating: 437, version: 43, phone: true }) }); assert.match(t, /Does the app help you\? Yes/); assert.match(t, /"Nice"/); assert.match(t, /rating about 450, used on 1 day, 5 questions, 3 right/); assert.doesNotMatch(t, /miss it/);
 });
-test('opponents: twelve, from weak to strong, each with a story, a small and a big picture', async () => {
+test('opponents: fourteen, from weak to strong, each with a story, a small and a big picture', async () => {
   const { poster, coachFace } = await import('../js/faces.js'); globalThis.requestAnimationFrame = f => f(); globalThis.document = { createElement: () => ({ setAttribute() {}, dataset: {} }) };
-  assert.equal(BOTS.length, 12); BOTS.forEach((b, i) => { assert.ok(!i || b.level > BOTS[i - 1].level, b.name); assert.ok(b.about && b.win && b.lose); for (const el of [portrait(b.id), poster(b.id)]) { assert.match(el.innerHTML, /<path/); assert.doesNotMatch(el.innerHTML, /[~@^]|undefined/); } });
+  assert.equal(BOTS.length, 14); BOTS.forEach((b, i) => { assert.ok(!i || b.level > BOTS[i - 1].level, b.name); assert.ok(b.about && b.win && b.lose); for (const el of [portrait(b.id), poster(b.id)]) { assert.match(el.innerHTML, /<path/); assert.doesNotMatch(el.innerHTML, /[~@^]|undefined/); } });
   assert.equal(coachFace('good').dataset.mood, 'warm'); const el = coachFace('bad'); assert.match(el.innerHTML, /m-warm/); assert.match(el.innerHTML, /m-sad/); assert.equal(el.dataset.mood, 'sad'); delete globalThis.document; delete globalThis.requestAnimationFrame;
+});
+test('training for strong players: no easy questions, longer lines, and short sets', async () => {
+  const { buildSession: build, deepSession, loadDeep, DEEP } = await import('../js/puzzles.js'), dir = new URL('../data/', import.meta.url), lib = ['puzzles', 'puzzles-2'].flatMap(f => JSON.parse(fs.readFileSync(new URL(f + '.json', dir)))), was = globalThis.fetch;
+  globalThis.fetch = async u => ({ json: async () => JSON.parse(fs.readFileSync(u)) }); const deep = await loadDeep(); globalThis.fetch = was;
+  assert.ok(deep.length > 500); for (const q of deep) { const c = new Chess(q.fen); for (const u of q.line) assert.ok(c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }), q.id); }
+  const o = { games: [], items: [], library: lib, level: 1900 }, easy = build('walked_into_tactic', o), hard = build('walked_into_tactic', { ...o, strong: true, deep }), safe = l => l.filter(q => q.kind === 'safe').length;
+  assert.equal(easy.length, 10); assert.equal(hard.length, 10); assert.ok(safe(easy) >= 9); assert.ok(safe(hard) <= 1); assert.ok(hard.some(q => q.kind === 'line') && hard.some(q => q.trap));
+  assert.equal(build('walked_into_tactic', { ...o, size: 3 }).length, 3);
+  for (const t in DEEP) { const l = deepSession(t, { items: [], deep, level: 1800 }); assert.equal(l.length, 6); assert.ok(l.every(q => q.type === t && Math.abs(q.rating - 1800) < 350)); }
+});
+test('progress: first answers against the newest ones, and only with enough of them', async () => {
+  const { answers } = await import('../js/coach.js'), day = (n, r) => ({ train: n, right: r }); assert.equal(answers({ a: day(40, 10) }), null);
+  assert.deepEqual(answers({ a: day(30, 12), b: day(10, 5), c: day(30, 24) }), { was: [12, 30], now: [24, 30] });
+});
+test('results of an opening count only real games of it', () => {
+  const g = pgn => ({ color: 'w', result: 'win', pgn }), I = COURSES.find(c => c.id === 'italian'); assert.equal(record(I, [g('1. e4 e5 2. Nf3 Nc6 3. d4 exd4 1-0'), g('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 1-0')]).n, 1);
 });

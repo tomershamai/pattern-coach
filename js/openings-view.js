@@ -7,15 +7,15 @@ import { practise } from './practice-view.js';
 import { loadNet } from './human.js';
 import { level } from './practice.js';
 import { BOTS } from './bot.js';
-import { ALL, SETS, shelf, picks, facts, fits, range, band, choose, often } from './opening-facts.js';
+import { ALL, SETS, shelf, search, picks, facts, fits, instead, range, band, bandOf, choose, often } from './opening-facts.js';
 import { STATS, LEVELS } from './opening-stats.js';
 import { h, drop, plural, show, showFit, board, sq2, talk, acts, pawn, cheer } from './ui.js';
 
 const pips = (n, of) => h('span', { class: 'pips', role: 'img', 'aria-label': `${n} of ${of} lessons known` }, Array.from({ length: of }, (_, i) => h('i', { class: i < n ? 'on' : '' })));
 // For the plan of the day: an opening you began, else the one you score worst with, else the one you play most.
 export async function nextOpening(ctx) {
-  const st = (await ctx.S.store.get('openings')) || {}, seen = c => c.lines.filter((_, i) => st[lineId(c, i)]).length, open = COURSES.filter(c => mastery(st, c) < c.lines.length), rows = open.map(c => ({ c, r: record(c, ctx.scoped()) }));
-  const begun = open.filter(c => seen(c)).sort((a, b) => seen(b) - seen(a))[0], weak = rows.filter(x => x.r.n >= 5).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0], most = rows.sort((a, b) => b.r.n - a.r.n)[0], c = begun || weak?.c || most?.c;
+  const st = (await ctx.S.store.get('openings')) || {}, seen = c => c.lines.filter((_, i) => st[lineId(c, i)]).length, open = COURSES.filter(c => mastery(st, c) < c.lines.length), rows = open.filter(c => fits(ctx, c)?.[1] !== 'far').map(c => ({ c, r: record(c, ctx.scoped()) }));
+  const begun = open.filter(c => seen(c)).sort((a, b) => seen(b) - seen(a))[0], weak = rows.filter(x => x.r.n >= 5).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0], most = rows.filter(x => x.r.n).sort((a, b) => b.r.n - a.r.n)[0], c = begun || weak?.c || most?.c || picks('w', bandOf(ctx.rating() || 700))[0][1].find(c => open.some(x => x.id === c.id)) || open[0];
   return c && { name: c.name, start: () => learn(ctx, c, { guided: seen(c) < c.lines.length }) };
 }
 let side = 'w', set = 'all', find = '', from = null;                               // colour, list and search words of the library; from: where in the library you were
@@ -28,11 +28,14 @@ export async function openingsHome(ctx) {
   loadNet(level(ctx.scoped(), ctx.S.set.partner).net).catch(() => {});            // so Practice also works offline later
   const rows = COURSES.map(c => ({ c, r: record(c, ctx.scoped()) })), me = ctx.rating(), b = band(ctx);
   // Worst results first, as long as there are enough games to say anything.
-  const weak = rows.filter(x => x.r.n >= 5 && mastery(st, x.c) < x.c.lines.length).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0], yours = rows.filter(x => x.r.n >= 2).sort((a, b) => b.r.n - a.r.n);
-  const mine = ({ c, r }) => h('li', {}, h('button', { class: 'item op', onclick: () => course(ctx, c) }, pawn(c.color), h('span', { class: 'who' }, h('strong', {}, c.name), h('span', {}, `You won ${r.won} of ${plural(r.n, 'game')}`), weak?.c === c ? h('span', { class: 'fit-good' }, 'Start here') : null), h('span', { class: 'r' }, badge(c), pips(mastery(st, c), c.lines.length))));
+  const hard = c => fits(ctx, c)?.[1] === 'far', weak = rows.filter(x => x.r.n >= 5 && x.r.won * 2 < x.r.n && !hard(x.c) && mastery(st, x.c) < x.c.lines.length).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0], yours = rows.filter(x => x.r.n >= 2).sort((a, b) => b.r.n - a.r.n);
+  const mine = ({ c, r }) => h('li', {}, h('button', { class: 'item op', onclick: () => course(ctx, c) }, pawn(c.color), h('span', { class: 'who' }, h('strong', {}, c.name), h('span', {}, `You won ${r.won} of ${plural(r.n, 'game')}`), hard(c) ? h('span', { class: 'fit-far' }, fits(ctx, c)[0]) : weak?.c === c ? h('span', { class: 'fit-good' }, 'Start here') : null), h('span', { class: 'r' }, badge(c), pips(mastery(st, c), c.lines.length))));
   const mineBox = h('div'), few = all => mineBox.replaceChildren(h('ul', { class: 'list' }, (all ? yours : yours.slice(0, 3)).map(mine)), !all && yours.length > 3 ? h('button', { class: 'link', onclick: () => few(true) }, `Show all ${yours.length}`) : ''); few(yours.length < 5);
+  // You play something that is hard at your rating: one easier opening to try, with the reason.
+  const why = c => fits(ctx, c)[0].replace(/^./, x => x.toLowerCase()), tough = yours.find(x => hard(x.c)), easier = tough && instead(ctx, tough.c, yours.filter(x => !hard(x.c)).map(x => x.c.id));
+  const swap = easier ? h('p', { class: 'swap' }, `${tough.c.name}: ${why(tough.c)}. Try this one for a while: `, h('button', { class: 'link', onclick: () => course(ctx, easier) }, easier.name)) : tough ? h('p', { class: 'swap' }, `${tough.c.name}: ${why(tough.c)}. Your other openings are easier to learn first.`) : null;
   const box = h('div'), draw = () => box.replaceChildren(sides(draw), ...picks(side, b).flatMap(([t, l]) => [h('h3', { class: 'sub' }, t), h('ul', { class: 'list' }, l.map(c => row(ctx, st, c, b, () => course(ctx, c))))])); draw();
-  show(h('div', { class: 'narrow' }, h('h1', {}, 'Openings'), yours.length ? [h('h2', { style: 'margin-top:1rem' }, 'Your openings'), mineBox] : null,
+  show(h('div', { class: 'narrow' }, h('h1', {}, 'Openings'), yours.length ? [h('h2', { style: 'margin-top:1rem' }, 'Your openings'), mineBox, swap] : null,
     h('h2', {}, me ? 'Openings for your rating' : 'Good openings to start with'), me ? h('p', { class: 'small quiet' }, `Your rating is about ${me}. The numbers next to an opening show the ratings where it fits best.`) : null, box,
     h('button', { class: 'wide more', onclick: () => library(ctx) }, `More openings (${ALL.length})`)));
 }
@@ -41,8 +44,8 @@ async function library(ctx) {
   ctx.redraw = () => library(ctx); const st = (await ctx.S.store.get('openings')) || {}, top = from, box = h('div'), tabs = h('div'), sets = h('div', { class: 'sets', role: 'group', 'aria-label': 'Which openings' }), about = h('p', { class: 'small quiet' });
   const lv = drop({ label: 'Level of the players', list: LEVELS.map((t, i) => [String(i), 'Players rated ' + t.toLowerCase()]), art: i => h('span', { class: 'rungs', 'aria-hidden': 'true' }, LEVELS.map((_, j) => h('i', { class: j <= +i ? 'on' : '' }))), now: () => String(band(ctx)), pick: i => { choose(+i); draw(); } }), seek = h('input', { type: 'text', placeholder: 'Search by name or moves', 'aria-label': 'Search by name or moves', value: find, oninput: () => { find = seek.value; list(); } });
   const open = c => () => { from = scrollY; course(ctx, c); };
-  const list = () => { const b = band(ctx), q = find.trim().toLowerCase(), l = shelf(side, set, b).filter(c => !q || `${c.name} ${c.when} ${[c.match].flat()[0]}`.toLowerCase().includes(q));
-    about.textContent = `${plural(l.length, 'opening')}. The most played ones at this level come first.`; about.hidden = !l.length; box.replaceChildren(l.length ? h('ul', { class: 'list' }, l.map(c => row(ctx, st, c, b, open(c)))) : h('p', {}, q ? 'No opening in this list has this name.' : 'There is nothing in this list at this level.')); };
+  const list = () => { const b = band(ctx), q = find.trim(), l = q ? search(q, side, b) : shelf(side, set, b); sets.hidden = tabs.hidden = !!q;
+    about.textContent = q ? `${plural(l.length, 'opening')} found, for White and for Black.` : `${plural(l.length, 'opening')}. The most played ones at this level come first.`; about.hidden = !l.length; box.replaceChildren(l.length ? h('ul', { class: 'list' }, l.map(c => row(ctx, st, c, b, open(c)))) : h('p', {}, q ? 'I found no opening with this name or these moves. Try a shorter name, like "Sicilian", or the first moves, like "e4 c5".' : 'There is nothing in this list at this level.')); };
   const draw = () => { tabs.replaceChildren(sides(draw)); sets.replaceChildren(...Object.entries(SETS).map(([k, [t]]) => h('button', { 'aria-pressed': String(set === k), onclick: () => { set = k; draw(); } }, t))); list(); };
   lv.classList.add('rated');   draw(); show(h('div', { class: 'narrow' }, h('button', { class: 'link', onclick: () => ctx.go('openings') }, 'Back'), h('h1', {}, 'All openings'), tabs, lv, sets, seek, about, box)); scrollTo(0, top || 0);
 }
@@ -55,11 +58,13 @@ export async function course(ctx, c) {
       h('button', { class: (known === all ? 'main ' : '') + 'wide', style: 'margin-top:8px', onclick: () => practise(ctx, c, () => course(ctx, c)) }, 'Practice'),
       h('p', { class: 'small quiet', style: 'margin:8px 0 0' }, pr ? `You practised ${plural(pr.n, 'time')}. ${pr.clean} of them without a big mistake or a hint. ` : 'Your opponent also plays moves that are not in the lesson, like in real games. ', foe ? `You play against ${foe.name}, level ${foe.level}. ` : lv.rating ? `They play like your real opponents, rated about ${lv.rating}. ` : '', h('button', { class: 'link', onclick: () => ctx.go('settings') }, 'Change')),
       r.n ? h('p', { style: 'margin-top:16px' }, `You won ${r.won} of ${plural(r.n, 'game')}.`, l && l.n > 1 ? ` In ${l.n} games, you played ${l.what} (move ${l.move}).` : '') : null,
-      facts(ctx, c),
       h('h2', {}, 'Your plan after the opening'), h('p', { class: 'plan' }, PLANS[c.id][0]), h('p', { class: 'small quiet' }, `This is the plan for ${c.lines[0].v}. Each variation ends with its own plan.`),
-      h('h2', {}, 'Variations'), h('p', { class: 'small quiet' }, 'The opening splits where a player can choose. "Learn" takes you through all of it, one variation after another. You can also tap one.'), map(c, st, i => learn(ctx, c, { guided: !st[lineId(c, i)], only: i })))));
+      h('h2', {}, 'Variations'), h('p', { class: 'small quiet' }, 'The opening splits where a player can choose. "Learn" takes you through all of it, one variation after another. You can also tap one.'), map(c, st, i => learn(ctx, c, { guided: !st[lineId(c, i)], only: i })),
+      more(ctx, c))));
   scrollTo(0, 0);
 }
+// The numbers wait behind one tap: the page is for learning first.
+function more(ctx, c) { const d = h('details', { class: 'more', ontoggle: () => { if (d.open && d.childElementCount < 2) d.append(facts(ctx, c)); } }, h('summary', {}, 'Common mistakes and numbers')); return d; }
 // The tree of a course: the shared moves, then one branch for every answer.
 function map(c, st, open) {
   const chip = (n) => { const s = steps(c, n.ids[0])[n.from]; return h('b', { class: 'mv ' + (n.from % 2 ? 'dark' : 'lite') }, s.san); };

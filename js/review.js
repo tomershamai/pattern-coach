@@ -17,12 +17,13 @@ function graph(line, dots, open) {
   return b;
 }
 // w: how many moments come as a puzzle, so the sentence and the puzzles always agree.
-const words = (t, res, w) => {
+const words = (t, res, w, some) => {
   const g = t.brilliant[0], s = t.great[0], bad = t.blunder[0] + t.mistake[0] + t.miss[0];
   if (g) return [`You played ${g === 1 ? 'a brilliant move' : `${g} brilliant moves`}!`, 'You gave up a piece, and it was the right idea. I will show it to you.'];
   if (!w && bad) return ['Almost a clean game', 'The table shows where you lost a little. Nothing here is big enough for a lesson.'];
   if (!w) return ['A clean game', res === 'loss' ? 'You made no big mistakes. Your opponent played well.' : 'You made no big mistakes. Well played.'];
   if (s) return [`You found ${s === 1 ? 'a great move' : `${s} great moves`}`, `There ${w === 1 ? 'is also one moment' : `are also ${w} moments`} where you can do better. Let's look.`];
+  if (some) return [res === 'win' ? 'You won, and you can still learn from it' : 'Let’s start with the most important ones', `I chose the ${w} moments that changed the game most. You can look at the others later.`];
   return [res === 'win' ? 'You won, and you can still learn from it' : 'Let’s find the better moves', `There ${w === 1 ? 'is one moment' : `are ${w} moments`} where you had a better move. Can you find ${w === 1 ? 'it' : 'them'}?`];
 };
 
@@ -40,7 +41,7 @@ function playing(g) {
 // After the last position: what you found, and another try at the ones you missed.
 export function results(list, res, { retry, first, then }) {
   const asked = list.filter(x => x.e), missed = list.filter((x, i) => x.e && !res[i]), ok = asked.length - missed.length, one = missed.length === 1;
-  show(h('div', { class: 'narrow' }, h('div', { class: 'score', 'aria-hidden': 'true' }, list.map((x, i) => x.t ? sign(x.t.k) : h('i', { class: res[i] ? 'y' : 'n' }, res[i] ? '✓' : '✕'))), h('h1', {}, asked.length ? `You found ${ok} of ${plural(asked.length, 'better move')}` : 'Review finished'),
+  show(h('div', { class: 'narrow' }, h('div', { class: 'score', 'aria-hidden': 'true' }, list.map((x, i) => x.t ? sign(x.t.k) : h('i', { class: res[i] ? 'y' : 'n' }, res[i] ? '✓' : '✕'))), h('h1', {}, !asked.length ? 'Review finished' : ok ? `You found ${ok} of ${plural(asked.length, 'better move')}` : asked.length === 1 ? 'That was a hard one' : 'These were hard to find'),
     h('p', {}, !missed.length ? 'Well done. Now play another game with these moves in mind.' : `Try the ${one ? 'one' : missed.length} you missed again now.${missed.some(x => x.e.id) ? ` ${one ? 'It also comes' : 'They also come'} back in your training.` : ''}`),
     missed.length ? h('button', { class: 'main wide', onclick: () => retry(missed) }, `Try ${one ? 'the one' : `the ${missed.length}`} you missed again`) : null,
     h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: missed.length ? '' : 'main', onclick: first[1] }, first[0]), then ? h('button', { onclick: then[1] }, then[0]) : null)));
@@ -53,10 +54,13 @@ export function reviewGame(g, o) {
     const good = (g.marks?.top || []).slice().sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k) || b.gap - a.gap).slice(0, 5);
     return [...g.analysis.events.filter(e => !e.back).map(e => ({ ply: e.ply, e })), ...good.map(t => ({ ply: t.ply, t }))].sort((a, b) => a.ply - b.ply);
   };
+  // A long list helps nobody: first the moments that matter most, in the order of the game. The others wait behind a second button.
+  const FEW = 5, most = L => { if (L.length <= FEW + 1) return L; const good = L.filter(x => x.t).slice(0).sort((a, b) => ORDER.indexOf(a.t.k) - ORDER.indexOf(b.t.k) || b.t.gap - a.t.gap).slice(0, 1), bad = L.filter(x => x.e).sort((a, b) => b.e.loss - a.e.loss).slice(0, FEW - good.length); return [...good, ...bad].sort((a, b) => a.ply - b.ply); };
   // One moment after the other: a mistake is a puzzle, a very good move gets its applause.
-  function walk(list, done) {
-    const res = [], step = i => {
-      if (i >= list.length) return done === again && list.length === 1 ? again() : end(list, res);
+  const done = new Set();
+  function walk(list, then) {
+    list.forEach(x => done.add(x.ply ?? x.e?.ply)); const res = [], step = i => {
+      if (i >= list.length) return then === again && list.length === 1 ? again() : end(list, res);
       const { e, t } = list[i], next = () => step(i + 1); if (e) return o.ask(e, i, list.length, res, next, kind(e), g, () => again());
       const c = new Chess(); c.loadPgn(cleanPgn(g.pgn)); const m = c.history({ verbose: true })[t.ply], b = board(m.before, { color: g.color });
       const spec = fromEvent({ fen: m.before, uci: null, reply: null, best: { score: t.score, pv: t.pv }, pattern: 'drift' }, { reveal: false }), tab = spec.tabs[0], own = tab.said ? ` ${tab.say}` : ''; Object.assign(tab, { say: praise(t, m.before) + own, cap: MARKS[t.k].name, said: true }); res.push(true);
@@ -66,12 +70,12 @@ export function reviewGame(g, o) {
     }; step(0);
   }
   const kind = e => (g.marks ? kindOf(g.marks, e.ply) : e.loss >= 20 ? 'blunder' : 'mistake');
-  const end = (list, res) => results(list, res, { retry: l => walk(l, null), first: ['Back to the review', again], then: [o.label, o.back] });
+  const end = (list, res) => { const left = moments().filter(x => !done.has(x.ply)); results(list, res, { retry: l => walk(l, null), first: ['Back to the review', again], then: left.length ? [`Show the other ${left.length}`, () => walk(left, null)] : [o.label, o.back] }); };
   const body = h('div', { class: 'rv' }), page = h('div', { class: 'narrow review' }, top(), body);
   const paint = () => {
-    const m = g.marks, t = tally(m, g.color), L = moments(), [a, b] = words(t, g.result, L.filter(x => x.e).length), n = L.length, sc = /lichess/.test(g.url || '') ? fromLichess : r => r, own = known(g), acc = own || m.acc, like = [playedLike(acc[0], g.rating, g.result, sc, !!own), playedLike(acc[1], g.oppRating, { win: 'loss', loss: 'win' }[g.result] || g.result, sc, !!own)];
+    const m = g.marks, t = tally(m, g.color), L = moments(), top5 = most(L), [a, b] = words(t, g.result, top5.filter(x => x.e).length, top5.length < L.length), n = top5.length, sc = /lichess/.test(g.url || '') ? fromLichess : r => r, own = known(g), acc = own || m.acc, like = [playedLike(acc[0], g.rating, g.result, sc, !!own), playedLike(acc[1], g.oppRating, { win: 'loss', loss: 'win' }[g.result] || g.result, sc, !!own)];
     body.replaceChildren(talk(a, b, { tone: t.brilliant[0] || !L.some(x => x.e) ? 'good' : '' }),
-      n ? h('button', { class: 'main wide', onclick: () => walk(L, null) }, `Go through ${n === 1 ? 'the key moment' : `the ${n} key moments`}`) : '', h('button', { class: 'wide', onclick: () => whole(0) }, 'See the whole game'),
+      n ? h('button', { class: 'main wide', onclick: () => walk(top5, null) }, n === 1 ? 'Go through the key moment' : n < L.length ? `Go through the ${n} most important moments` : `Go through the ${n} key moments`) : '', n < L.length ? h('button', { class: 'wide', onclick: () => walk(L, null) }, `Go through all ${L.length}`) : '', h('button', { class: 'wide', onclick: () => whole(0) }, 'See the whole game'),
       h('h2', {}, 'Your chance to win'), graph(m.line, L.map(x => [x.ply + 1, x.t ? x.t.k : kind(x.e)]), whole),
       h('table', { class: 'marks' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { scope: 'col' }, 'You'), h('th', {}, ''), h('th', { scope: 'col' }, 'Opponent'))),
         h('tbody', {}, acc[0] !== null && h('tr', { class: 'acc' }, h('th', { scope: 'row' }, 'Accuracy'), h('td', {}, h('b', { class: 'num' }, acc[0].toFixed(1))), h('td', {}, ''), h('td', {}, h('b', { class: 'num' }, acc[1]?.toFixed(1) ?? '–'))),

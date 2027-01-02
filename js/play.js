@@ -87,7 +87,7 @@ export async function playFrom(ctx, game) {
   const base = P.base || 0, kind = askKind(ctx.focus()), stat = { n: 0, ok: 0 }; let since = 9, log = []; S.store.get('asks').then(x => { log = x || []; });
   if (P.ask === undefined) S.store.get('playopt').then(x => { P.ask = x?.ask !== false; });
   const asked = right => { since = 0; stat.n++; if (right) stat.ok++; log = [...log, right].slice(-40); S.store.set('asks', log); };
-  let book = null, ref = null; loadBook().then(x => { book = x; title(); }).catch(() => {});
+  let book = null, ref = null, warned = []; loadBook().then(x => { book = x; title(); }).catch(() => {});
   const openingName = () => { if (!book) return ''; const c = new Chess(); let n = ''; for (const u of P.moves.slice(0, 14)) { play(c, u); n = book.names[epd(c.fen())] || n; } return n.replace(/Defense/g, 'Defence'); };
   const title = () => { count(); name.classList.toggle('thinks', ch.turn() !== me && !ch.isGameOver()); name.replaceChildren(...(P.won ? [h('span', { class: 'vs' }, h('strong', {}, `Your game against ${P.won.opp}`))] : [h('span', { class: 'vs' }, face(bot, 30), h('strong', {}, bot.name), h('span', { class: 'lv num' }, bot.level)), h('span', { class: 'quiet small' }, openingName())]), P.moves.length > 1 ? h('button', { class: 'link small', onclick: movesBox }, 'Moves') : ''); };
   function movesBox() { const l = ch.history(), d = h('dialog', { class: 'breathe movebox', 'aria-label': 'Moves', onclick: e => { if (e.target === d) d.close(); }, onclose: () => d.remove() }, h('h2', {}, 'Moves'), h('ol', {}, Array.from({ length: Math.ceil(l.length / 2) }, (_, i) => h('li', {}, h('span', {}, l[2 * i]), h('span', {}, l[2 * i + 1] || '')))), h('button', { class: 'main wide', onclick: () => d.close() }, 'Close')); document.body.append(d); openModal(d); d.querySelector('ol').scrollTop = 1e6; }
@@ -101,9 +101,11 @@ export async function playFrom(ctx, game) {
     S.store.set('play', null); title(); b.set(ch.fen(), { last: last() }); if (ch.isCheckmate() && ch.turn() !== me) cheer();
     const mated = ch.isCheckmate() && ch.turn() !== me; if (P.moves.length - base >= 16 || mated) ctx.did('game');
     if (P.won && mated) S.store.get('won').then(x => S.store.set('won', { ...x, [P.won.id]: Date.now() }));
-    const checks = stat.n ? ` I asked you ${plural(stat.n, 'question')}. You got ${stat.ok} right.` : '';
+    const checks = stat.ok ? ` You answered ${stat.ok} of my ${plural(stat.n, 'question')} correctly.` : '';
+    // After a lost game he does not count what went wrong, he says how little it was. Only when it is true, and he looked at every move.
+    const lostIt = resigned || ch.isCheckmate() && ch.turn() === me, own = Math.ceil((P.moves.length - base) / 2), few = lostIt && P.coach && own >= 8 && P.events.length * 4 <= own;
     const ev = P.events, kept = ev.filter(e => !e.back).length;
-    tools(talk(P.won && mated ? 'This time you won it!' : text, (why ? why + ' ' : '') + (ev.length ? `You made ${plural(ev.length, 'big mistake')}${ev.length > kept ? ` and took back ${ev.length - kept}` : ''}.` : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Do you want to play again?' : P.coach ? 'No big mistakes. Well played.' : 'Next time, turn the coach on. Then I will show you your big mistakes.') + checks, { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
+    tools(talk(P.won && mated ? 'This time you won it!' : text, (why ? why + ' ' : '') + (ev.length ? `${few ? `Only ${ev.length} of your ${own} moves ${ev.length === 1 ? 'was a big mistake' : 'were big mistakes'}` : `You made ${plural(ev.length, 'big mistake')}`}${ev.length > kept ? `, and you took back ${ev.length - kept}` : ''}.${lostIt && kept ? ' Look back, and find the better move.' : ''}` : few && own >= 8 ? 'You made no big mistakes. Your opponent was stronger this time.' : resigned || P.moves.length < 20 && !ch.isCheckmate() ? 'Do you want to play again?' : P.coach ? 'No big mistakes. Well played.' : 'Next time, turn the coach on. Then I will show you your big mistakes.') + checks, { tone: ch.isCheckmate() && ch.turn() !== me ? 'good' : '' }),
       acts(P.moves.length > 9 ? btn('Look back', () => ctx.review(record()), 'main') : P.moves.length > 1 ? btn('Replay', () => ctx.replay(record(), P.moves.length)) : null, P.won ? mated ? null : btn('Try again', () => playFrom(ctx, { ...P, moves: P.moves.slice(0, base), events: [] })) : btn('Play again', () => playFrom(ctx, { bot: bot.id, color: me === 'w' ? 'b' : 'w', coach: P.coach, ask: P.ask, moves: [], events: [] })), btn(P.won ? 'More games' : 'Other bots', () => ctx.go('play'))));
     const line = P.won ? null : resigned || ch.isCheckmate() && ch.turn() === me ? bot.win : mated ? bot.lose : null; if (line) side.querySelector('.bubble')?.append(h('p', { class: 'small quiet says' }, `${bot.name}: "${line}"`));
   }
@@ -121,7 +123,8 @@ export async function playFrom(ctx, game) {
   function yourTurn() {
     if (over()) return; if (P.won?.e && !P.won.seen && P.moves.length === base) return lookBack(); const fen = ch.fen(); ref = eng.eval(fen, 80000, true); ref.catch(() => {});
     b.set(fen, { last: last(), onMove: u => moved(fen, u) }); let hint = 0;
-    const danger = P.coach && threatened(fen)?.length ? threatened(fen) : null;
+    // He says it once: as long as the same piece is in danger, he does not repeat it every move.
+    const risk = P.coach ? threatened(fen) || [] : [], fresh = risk.some(s => !warned.includes(s)), danger = fresh ? risk : null; warned = risk;
     title(); const row = acts(btn('Hint', async e => {
       const r = await ref.catch(() => null); if (!r?.pv[0] || !live() || ch.fen() !== fen) return; hint++; const d = fromEvent({ fen, best: r, pattern: 'drift' }, { reveal: false }).tabs[0];
       b.set(fen, { last: last(), onMove: u => moved(fen, u), hit: hint === 1 ? [] : d.show?.hit, arrows: hint === 1 ? [[r.pv[0].slice(0, 2).repeat(2), 'green']] : [[r.pv[0], 'green']] });

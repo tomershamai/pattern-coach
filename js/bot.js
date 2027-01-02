@@ -29,6 +29,10 @@ export const BOTS = [
     win: 'That was quick. Only one evening.', lose: 'Good. Something to remember for a while.', temp: 0, slip: 0 },
   { id: 'tangle', name: 'Void', level: 1950, about: 'Nobody knows who is inside. The pieces it takes are never found.',
     win: 'Nothing is left.', lose: 'Impossible. Something came back out.', temp: 0, slip: 0 },
+  { id: 'tyrant', name: 'Tyrant', level: 2100, about: 'His crown sank over his eyes years ago. He never noticed. He only looks down on people.',
+    win: 'Kneel.', lose: 'This game never happened. Burn the board.', temp: 0, slip: 0 },
+  { id: 'splice', name: 'Splice', level: 2300, about: 'Only a small part of his face is still human. That part enjoys the game. The rest only counts.',
+    win: 'Every part of me agrees. You lost.', lose: 'The human part is proud of you. The other parts are checking the numbers.', temp: 0, slip: 0 },
 ];
 export const epd = fen => fen.split(' ').slice(0, 4).join(' ');
 // Winning chances, plus a little for raw material so a won game still gets finished.

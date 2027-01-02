@@ -27,13 +27,13 @@ import { reviewGame, results } from './review.js';
 import { MARKS, markGame, VERSION as MARKS_VERSION } from './marks.js';
 import { replay } from './replay.js';
 import { endgameList, nextEndgame } from './endgames-view.js';
-import { PLANS_OF_DAY, weakest, report as gameReport, proof, logDay, week, monday, ownHabit } from './coach.js';
-import { loadLibrary, buildSession, grade, fetchLichess, trainable, JUDGED } from './puzzles.js';
+import { PLANS_OF_DAY, weakest, report as gameReport, proof, logDay, week, monday, ownHabit, answers } from './coach.js';
+import { loadLibrary, loadDeep, deepSession, DEEP, buildSession, grade, fetchLichess, trainable, JUDGED } from './puzzles.js';
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav');
 const S = { store: null, user: '', games: [], items: [], library: [], focus: {}, set: {}, news: [], job: null, error: '', view: 'home' };
-const VERSION = 47;
-const DEFAULTS = { words: 'short', classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700, partner: 'auto', strict: 'normal', strictOpen: 'calm', plan: 'short' };
+const VERSION = 48;
+const DEFAULTS = { words: 'short', classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700, partner: 'auto', strict: 'normal', strictOpen: 'calm', plan: 'short', pause: true, fast: false };
 
 // ---------- small helpers ----------
 
@@ -144,13 +144,13 @@ function dayCard(pattern) {
   const draw = (op, end, won) => {
     const p = plan(), two = ['attack', 'defence', 'safe'].includes(weak) && ranking(scoped()).find(r => SKILLS[weak].train?.includes(r.pattern) && r.pattern !== pattern && trainable.includes(r.pattern))?.pattern;
     const E = t => lesson(end, 'ends', t || 'One endgame'), O = t => lesson(op, 'opening', t || 'One opening variation'), novice = (myRating() || 400) < 1000 && end?.basic;
-    const second = weak === 'endgame' && end ? E(WEAK.endgame) : weak === 'opening' && op ? O(WEAK.opening) : two ? [(p.skill || 0) > 0, WEAK[weak], PATTERNS[two].title, () => { did('skill'); S.view = 'train'; drawNav(); startSession(two); }] : null;
+    const second = pattern === 'opening' && op ? O('Your main mistake is in the opening') : weak === 'endgame' && end ? E(WEAK.endgame) : weak === 'opening' && op ? O(WEAK.opening) : two ? [(p.skill || 0) > 0, WEAK[weak], PATTERNS[two].title, () => { did('skill'); S.view = 'train'; drawNav(); startSession(two); }] : null;
     const other = novice || !op || (end && Math.floor(Date.now() / 864e5) % 2) ? E() || O() : O();
     const rows = [
       [p.train >= want, `${want} questions about this mistake`, p.train && p.train < want ? `${p.train} of ${want} done` : long ? 'About 10 minutes' : 'About 5 minutes', () => { S.view = 'train'; drawNav(); startSession(pattern); }],
       second || other, long && (second ? other : [E(), O()].find(x => x && x[1] !== other?.[1])),
       [p.game > 0, won ? (weak === 'finish' ? WEAK.finish : 'Win a game you were winning') : 'One game with the coach', won ? `Look at your game against ${won.g.opponent} again` : 'The coach helps you check your moves', () => won ? playWon(ctx, won) : go('play')]].filter(Boolean), first = rows.findIndex(r => !r[0]);
-    box.replaceChildren(h('h2', {}, first < 0 ? 'Today: all done' : 'Today'), h('ol', {}, rows.map(([ok, t, s, f], i) => h('li', {}, h('button', { class: ok ? 'did' : i === first ? 'main' : '', onclick: f }, h('i', { class: 'tick', 'aria-hidden': 'true' }, ok ? '✓' : String(i + 1)), h('span', { class: 'who' }, h('strong', {}, t), h('span', {}, ok ? 'Done' : s)))))), first < 0 ? h('p', { class: 'small quiet' }, 'Well done. Now play a real game, then tap "Get new games". I will look if the mistake came back.') : '');
+    box.replaceChildren(h('h2', {}, first < 0 ? 'Today: all done' : 'Today'), h('ol', {}, rows.map(([ok, t, s, f], i) => h('li', {}, h('button', { class: ok ? 'did' : i === first ? 'main' : '', onclick: f }, h('i', { class: 'tick', 'aria-hidden': 'true' }, ok ? '✓' : String(i + 1)), h('span', { class: 'who' }, h('strong', {}, t), h('span', {}, ok ? 'Done' : s)))))), p.train < want ? h('button', { class: 'link quick', onclick: () => { S.view = 'train'; drawNav(); startSession(pattern, { size: 3 }); } }, 'Only 2 minutes? Do 3 questions') : '', first < 0 ? h('p', { class: 'small quiet' }, 'Well done. Now play a real game, then tap "Get new games". I will look if the mistake came back.') : '');
   };
   draw({ name: '…', start: () => go('openings') }, null, null);
   Promise.all([nextOpening(ctx), wonGames(ctx), nextEndgame(ctx)]).then(([op, won, end]) => { if (S.store === store && box.isConnected) draw(op, end, won.find(w => !w.done)); }).catch(() => {});
@@ -206,6 +206,15 @@ function moveIn() {
   const d = dialog('Get your progress', h('p', {}, 'On the other device, open Settings and tap "Copy my progress". Send that text to yourself, then paste it here.'), box, err, h('button', { class: 'main wide', onclick: async () => { err.textContent = ''; try { await moveCode(box.value); d.close(); } catch (e) { err.textContent = e.message; } } }, 'Add this progress'));
 }
 // Before and after, in two bars.
+// One screen that says what this app does for you: your mistake, and how often it happens now.
+function story() {
+  const f = S.focus.focus; if (!f) return; const P = PATTERNS[f.pattern], was = f.baseline, now = ratesFor(analysed(scoped()).filter(g => g.endTime > f.since).slice(-RULES.window), f.pattern), q = answers(S.log), pc = ([k, n]) => Math.round(100 * k / n), enough = now.games >= 5;
+  const bar = (t, [k, n], c, unit) => [h('dt', {}, t), h('dd', {}, h('span', { class: 'meter' }, h('i', { class: c, style: `width:${Math.max(2, pc([k, n]))}%` })), h('b', { class: 'num' }, unit ? `${pc([k, n])}%` : `${k} of ${n}`))], all = S.games.filter(g => g.analysis).length;
+  dialog('Your progress', h('p', { class: 'habit' }, P.title), h('section', { class: 'proof flat' }, h('h3', {}, 'Games with this mistake'), h('dl', {}, bar('Before', [was.inGames, was.games], 'them'), enough ? bar('Now', [now.inGames, now.games], 'you') : null), enough ? null : h('p', { class: 'small quiet' }, `Play ${plural(5 - now.games, 'more new game')}, and you will see your first result here.`)),
+    q && h('section', { class: 'proof flat' }, h('h3', {}, 'Correct answers in training'), h('dl', {}, bar('At first', q.was, 'them', 1), bar('Now', q.now, 'you', 1)), h('p', { class: 'small quiet' }, 'The questions also get harder when you answer well.')),
+    S.focus.cleared?.length ? h('p', {}, `Mistakes you beat: ${S.focus.cleared.map(c => PATTERNS[c.pattern].title.toLowerCase()).join(', ')}.`) : null,
+    h('h3', {}, 'Why this works'), h('p', {}, `A review of one game shows what went wrong in that game. I looked at ${plural(all, 'game')} of yours together, so you see the mistake that keeps coming back. You train that one until it is gone.`));
+}
 function proofCard(f, games) {
   const p = proof(f.baseline, games, f.pattern, f.since, myLevel()); if (!p) return null; const pc = x => Math.round(100 * x), bar = (t, [k, n, x], c) => [h('dt', {}, t), h('dd', {}, h('span', { class: 'meter' }, h('i', { class: c, style: `width:${Math.max(2, pc(x))}%` })), h('b', { class: 'num' }, `${k} of ${n}`))];
   return h('section', { class: 'proof' }, h('h2', {}, p.sure ? 'It is working' : p.better ? 'Fewer so far' : 'Is it working? Not yet'), h('dl', {}, bar('Before', p.was, 'them'), bar('Now', p.now, 'you')), h('p', { class: 'small quiet' }, p.sure ? 'You make this mistake much less often now. This is probably not luck.' : p.better ? 'That is a good sign, but a mistake also gets rarer by itself sometimes. I will tell you when I am sure.' : 'Keep training. It usually takes more than a few games.'));
@@ -309,7 +318,7 @@ function home() {
   const say = `${plural(pr.games, 'new game')}, ${pr.now.inGames} with this mistake.`, next = queue(games, S.focus).filter(r => r.pattern !== habit1?.pattern), sp = speedInsight(games), rep = reportCard();
   const b = ex && board(ex.e.fen, { color: ex.g.color, label: 'Example from your own game' }); if (b) marks(b, ex.e.fen, lastMove(ex.g, ex.e.ply));
   show(top, lastWeek(), rep, askCard(), h('div', { class: 'split' },
-    h('div', {}, h('p', { class: 'quiet', style: 'margin:0' }, mine ? 'Your own habit' : 'This costs you the most games'), h('h1', {}, kinds ? HEAD[f.pattern][kinds.k] : P.title), kinds && h('p', { class: 'quiet', style: 'margin:-6px 0 10px' }, `Part of: ${P.title.toLowerCase()}`), greet(P.habit), !kinds && P.what && h('p', { class: 'small quiet what' }, P.what), kinds && h('p', { class: 'tell num' }, kinds.text), means && h('p', { class: 'tell num' }, kinds ? means.replace(/^It happened/, 'All of them together: it happened') : means), dayCard(f.pattern), habit1 && !mine && habitCard(habit1), b && [h('h2', {}, 'An example from your games'), h('div', { class: 'stack' }, b.el, h('div', { class: 'under' }, demo(b, fromEvent(ex.e), { auto: false }))), h('button', { class: 'link', onclick: () => patternView(f.pattern) }, `See all ${was.count} times you made this mistake`)]),
+    h('div', {}, h('p', { class: 'quiet', style: 'margin:0' }, mine ? 'Your own habit' : 'This costs you the most games'), h('h1', {}, kinds ? HEAD[f.pattern][kinds.k] : P.title), kinds && h('p', { class: 'quiet', style: 'margin:-6px 0 10px' }, `Part of: ${P.title.toLowerCase()}`), greet(P.habit), !kinds && P.what && !strong() && h('p', { class: 'small quiet what' }, P.what), kinds && h('p', { class: 'tell num' }, kinds.text), means && h('p', { class: 'tell num' }, kinds ? means.replace(/^It happened/, 'All of them together: it happened') : means), dayCard(f.pattern), h('button', { class: 'wide story', onclick: story }, 'See your progress'), habit1 && !mine && habitCard(habit1), b && [h('h2', {}, 'An example from your games'), h('div', { class: 'stack' }, b.el, h('div', { class: 'under' }, demo(b, fromEvent(ex.e), { auto: false }))), h('button', { class: 'link', onclick: () => patternView(f.pattern) }, `See all ${was.count} times you made this mistake`)]),
     h('div', { class: 'under' }, weekCard(), proofCard(f, games),
       h('h2', {}, 'Your new games'), h('div', { class: 'rank', role: 'img', 'aria-label': say }, cells), h('p', { class: 'small quiet key' }, h('i', { class: 'ok' }, '✓'), 'without this mistake', h('i', { class: 'bad' }, '✕'), 'with it'), h('p', { class: 'num tell' }, !pr.games ? 'Play new games. Then tap "Get new games" at the top, and I will look if it happened again.' : pr.enough ? 'You still make this mistake too often, so keep training it.' : `${plural(pr.need - pr.games, 'more game')} until the app checks if you are ready for the next mistake.`),
       insights(sp), next.length ? [h('h2', {}, 'The next mistakes to train'), patternList(next.slice(0, 4))] : null,
@@ -379,7 +388,19 @@ function trainHome() {
   const f = S.focus.focus?.pattern, r = ranking(scoped()), n = p => r.find(x => x.pattern === p)?.inGames || 0;
   const rest = trainable.filter(p => p !== f).sort((a, b) => n(b) - n(a)), most = Math.max(1, ...rest.map(n));
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Train'), f ? [h('p', {}, `10 questions about your biggest mistake: ${PATTERNS[f].title.toLowerCase()}. Positions from your own games come first.`), h('button', { class: 'main wide', onclick: () => startSession(f) }, 'Start')] : h('p', { class: 'quiet' }, 'The app chooses your training after it checks enough games. Until then, choose any mistake below.'),
+    f && h('button', { class: 'wide', style: 'margin-top:8px', onclick: () => startSession(f, { size: 3 }) }, '2 minutes: 3 questions'), fastRow(), strong() ? [h('h2', {}, 'Harder training'), h('ul', { class: 'list' }, Object.entries(DEEP).map(([k, [t, s]]) => h('li', {}, h('button', { class: 'item', onclick: () => startDeep(k) }, h('strong', {}, t), h('span', { class: 'r' }, '6 puzzles'), h('span', { class: 'aka' }, s)))))] : null,
     endgameList(ctx), h('h2', {}, 'Train another mistake'), h('ul', { class: 'list' }, rest.map(p => h('li', {}, h('button', { class: 'item', onclick: () => startSession(p) }, h('strong', {}, PATTERNS[p].title), h('span', { class: 'r' }, n(p) ? `in ${n(p)} of your games` : ''), h('div', { class: 'cost thin', style: `width:${100 * n(p) / most}%` })))))));
+}
+// Fast: no clock card, no repeats, the next question comes by itself after a right answer. The explanation waits behind "Why?".
+function fastRow() {
+  const box = h('div', { class: 'fastrow' }), draw = () => box.replaceChildren(h('span', {}, h('strong', { id: 'fl' }, 'Fast mode'), h('span', { class: 'small quiet' }, 'The next question comes at once. Tap "Why?" to see the reason.')), h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!S.set.fast), 'aria-labelledby': 'fl', onclick: () => { S.set.fast = !S.set.fast; S.store.set('settings', S.set); draw(); box.querySelector('button').focus({ preventScroll: true }); } }, h('i')));
+  draw(); return box;
+}
+const strong = () => (myRating() || 0) >= 1400;
+async function startDeep(type) {
+  const again = () => startDeep(type), store = S.store; if (!S.items.length) S.set.level = firstLevel(); show(h('p', { class: 'quiet' }, 'Preparing your questions…'));
+  let l; try { l = await loadDeep(); } catch { return show(h('div', { class: 'err' }, 'The puzzles did not load. Check your internet connection and try again.'), h('button', { onclick: again }, 'Try again')); }
+  if (S.view !== 'train' || S.store !== store) return; runSet(DEEP[type][2], deepSession(type, { items: S.items, deep: l, level: Math.max(S.set.level, firstLevel()) }), false, { title: DEEP[type][0], again });
 }
 // The player's rating on the Lichess scale, from the newest games.
 function myLevel() {
@@ -390,39 +411,39 @@ function myLevel() {
 const firstLevel = () => { const r = myLevel(); return r ? Math.max(600, Math.min(2400, r - 150)) : DEFAULTS.level; };
 // Questions of the kind that you get wrong most come first: forks for the player who allows forks.
 function sameKind(pattern) { const x = closer(pattern, scoped()); return x && (q => { const l = q.line ? lessonLine(q.fen, q.line).goodShow : lesson(q)[pattern === 'missed_tactic' ? 'goodShow' : 'badShow']; return l?.cue === x.k; }); }
-async function startSession(pattern) {
+async function startSession(pattern, { size = 10 } = {}) {
   if (!S.items.length) S.set.level = firstLevel();
   show(h('p', { class: 'quiet' }, 'Preparing your questions…'));
-  try { if (!S.library.length) S.library = await loadLibrary(); } catch { return show(h('div', { class: 'err' }, "The puzzles did not load. Check your internet connection and try again."), h('button', { onclick: () => startSession(pattern) }, 'Try again')); }
-  const extra = await fetchLichess(pattern, S.set.level); if (S.view !== 'train') return;
-  const qs = buildSession(pattern, { games: scoped(), items: S.items, library: S.library, extra, level: S.set.level, prefer: pattern === S.focus.focus?.pattern ? sameKind(pattern) : null });
+  try { if (!S.library.length) S.library = await loadLibrary(); } catch { return show(h('div', { class: 'err' }, "The puzzles did not load. Check your internet connection and try again."), h('button', { onclick: () => startSession(pattern, { size }) }, 'Try again')); }
+  const hard = strong(), deep = hard ? await loadDeep().catch(() => []) : [], extra = await fetchLichess(pattern, S.set.level); if (S.view !== 'train') return;
+  const qs = buildSession(pattern, { games: scoped(), items: S.items, library: S.library, extra, level: S.set.level, size, strong: hard, deep, prefer: pattern === S.focus.focus?.pattern ? sameKind(pattern) : null });
   if (!qs.length) return show(h('h1', {}, PATTERNS[pattern].title), h('p', {}, 'You finished all the questions here for today. Come back tomorrow, or choose another mistake.'), h('button', { onclick: () => go('train') }, 'Choose another'));
-  runSet(pattern, qs);
+  runSet(pattern, qs, false, { size });
 }
 // One set of questions. redo: the wrong ones once more, which does not change the schedule.
-function runSet(pattern, qs, redo) {
-  const res = [], pace = []; let rest = -99, look = false; engine();
+function runSet(pattern, qs, redo, kind = {}) {
+  const res = [], pace = []; let look = false; engine();
   const step = i => {
-    if (i >= qs.length) return done(pattern, res, qs, pace, redo);
-    const slow = S.set.clock !== false && i && slowDown(pace, rest); if (!slow) return ask(i);
-    rest = pace.length; look = true; breathe(slow, () => ask(i));
+    if (i >= qs.length) return done(pattern, res, qs, pace, redo, kind);
+    const slow = S.set.pause !== false && !S.set.fast && !S.paused && i && slowDown(pace); if (!slow) return ask(i);      // once, until the app is opened again
+    S.paused = true; look = true; breathe(slow, () => ask(i));
   };
   const ask = i => { const l = look; look = false; question(qs[i], i, qs.length, res, pattern, () => step(i + 1), { pace, look: l, redo }); }; step(0);
 }
 const LOOK = ['Which checks can they give?', 'Which of my pieces can they take?', 'What does my move leave without protection?'];
 // Quick and wrong a few times in a row: a friendly stop, not a telling-off.
 function breathe({ wrong, of, sec }, go) {
-  const d = h('dialog', { class: 'breathe', 'aria-labelledby': 'brh' }, talk(null, null), h('h2', { id: 'brh' }, 'Take your time'), h('p', {}, `${wrong} of your last ${of} answers were wrong, and each took only about ${plural(sec, 'second')}. You can see more than that. Look at the whole board before you answer:`), h('ol', {}, LOOK.map(t => h('li', {}, t))), h('button', { class: 'main wide', onclick: () => d.close() }, 'I will look first'));
+  const d = h('dialog', { class: 'breathe', 'aria-labelledby': 'brh' }, talk(null, null), h('h2', { id: 'brh' }, 'Take your time'), h('p', {}, `${wrong} of your last ${of} answers were wrong, and each took only about ${plural(sec, 'second')}. You can see more than that. Look at the whole board before you answer:`), h('ol', {}, LOOK.map(t => h('li', {}, t))), h('button', { class: 'main wide', onclick: () => d.close() }, 'I will look first'), h('button', { class: 'link', onclick: () => { S.set.pause = false; S.store.set('settings', S.set); d.close(); } }, 'Do not show this again'));
   d.querySelector('.talk').replaceWith(h('div', { class: 'brf' }, talk(null, null).firstChild)); d.addEventListener('close', () => { d.remove(); if (S.view === 'train') go(); }); document.body.append(d); openModal(d);
 }
-function done(pattern, res, qs, pace, redo) {
+function done(pattern, res, qs, pace, redo, kind = {}) {
   ctx.redraw = null;
-  const ok = res.filter(Boolean).length, wrong = qs.filter((_, i) => !res[i]), note = S.set.clock !== false && paceNote(pace);
+  const ok = res.filter(Boolean).length, wrong = qs.filter((_, i) => !res[i]), note = S.set.clock !== false && !S.set.fast && paceNote(pace);
   if (ok >= Math.ceil(res.length * .8)) cheer();
-  show(h('div', { class: 'narrow' }, h('div', { class: 'score', 'aria-hidden': 'true' }, res.map((x, i) => h('i', { class: x ? 'y' : 'n', style: `--i:${i}` }, x ? '✓' : '✕'))), h('h1', {}, `${ok} of ${res.length} correct`), h('p', { class: 'habit' }, PATTERNS[pattern].habit), note ? h('p', { class: 'pace' }, `When you answered in less than ${note.lim} seconds: ${note.quick[0]} of ${note.quick[1]} correct. When you took more time: ${note.slow[0]} of ${note.slow[1]} correct.`) : null, h('p', {}, wrong.length ? (redo ? 'Good that you tried again. Tomorrow you will see them once more.' : 'Try the wrong ones again now. Tomorrow you will see them once more.') : redo ? 'Now you got them all.' : 'The next questions will be a little harder.'), h('div', { class: 'row' }, wrong.length ? h('button', { class: 'main', onclick: () => runSet(pattern, wrong, true) }, `Try ${wrong.length === 1 ? 'the wrong one' : `the ${wrong.length} wrong ones`} again`) : null, h('button', { class: wrong.length ? '' : 'main', onclick: () => startSession(pattern) }, '10 more questions'), h('button', { onclick: () => go('home') }, 'Back to the start'))));
+  show(h('div', { class: 'narrow' }, h('div', { class: 'score', 'aria-hidden': 'true' }, res.map((x, i) => h('i', { class: x ? 'y' : 'n', style: `--i:${i}` }, x ? '✓' : '✕'))), h('h1', {}, `${ok} of ${res.length} correct`), h('p', { class: 'habit' }, PATTERNS[pattern].habit), note ? h('p', { class: 'pace' }, `When you answered in less than ${note.lim} seconds: ${note.quick[0]} of ${note.quick[1]} correct. When you took more time: ${note.slow[0]} of ${note.slow[1]} correct.`) : null, h('p', {}, wrong.length ? (redo ? 'Good that you tried again. Tomorrow you will see them once more.' : 'Try the wrong ones again now. Tomorrow you will see them once more.') : redo ? 'Now you got them all.' : 'The next questions will be a little harder.'), h('div', { class: 'row' }, wrong.length ? h('button', { class: 'main', onclick: () => runSet(pattern, wrong, true, kind) }, `Try ${wrong.length === 1 ? 'the wrong one' : `the ${wrong.length} wrong ones`} again`) : null, h('button', { class: wrong.length ? '' : 'main', onclick: kind.again || (() => startSession(pattern, { size: kind.size })) }, kind.again ? 'More puzzles' : `${kind.size || 10} more questions`), h('button', { onclick: () => go('home') }, 'Back to the start'))));
 }
 function question(q, i, n, res, pattern, next, o) {
-  const { pace, look, redo } = o, watch = stopwatch(S.set.clock !== false);
+  const { pace, look, redo } = o, fast = S.set.fast && !o.review, watch = stopwatch(S.set.clock !== false && !fast);
   const color = new Chess(q.fen).turn(), side = color === 'w' ? 'White' : 'Black', out = h('div', { class: 'under', 'aria-live': 'polite' });
   if (!q.last && q.game) q.last = lastMove(q.game, q.ev.ply);
   const b = marks(board(q.fen, { color, last: q.last, live: true }), q.fen, q.last); const dots = h('div', { class: 'dots', role: 'img', 'aria-label': `Question ${i + 1} of ${n}` });
@@ -437,7 +458,14 @@ function question(q, i, n, res, pattern, next, o) {
     const old = S.items.find(x => x.id === q.id), it = redo ? null : grade(old, q.id, right); if (it) S.items = S.items.filter(x => x !== old).concat(it);
     if (!old && it) S.set.level = Math.max(400, Math.min(2700, S.set.level + (right ? 15 : -20)));
     const nb = h('button', { class: 'main next', onclick: next }, i + 1 < n ? 'Next' : 'Finish'); out.dataset.result = right ? 'good' : 'bad';
-    out.replaceChildren(...[learn?.tabs.length ? demo(b, learn, { quest: learn.quest, lead: learn.quest ? `${right ? 'Correct' : 'Wrong'}, it is not ${JUDGED.includes(pattern) ? 'a good move' : 'safe'}${right && row >= 3 ? `. ${row} in a row!` : ''}` : hi, buttons: [nb], from: learn.from, onFound: () => { if (!right) out.dataset.result = 'found'; }, explore: { fen: learn.at || q.fen, best: learn.at && learn.at !== q.fen ? null : (q.ev || q).best, last: q.last, engine }, hidden: learn.hidden }) : [talk(right ? hi : 'Not correct', text, { tone: right ? 'good' : 'bad' }), acts(nb)]].flat());
+    const whole = () => out.replaceChildren(...explained());
+    const explained = () => [learn?.tabs.length ? demo(b, learn, { quest: fast ? null : learn.quest, lead: learn.quest ? `${right ? 'Correct' : 'Wrong'}, it is not ${JUDGED.includes(pattern) ? 'a good move' : 'safe'}${right && row >= 3 ? `. ${row} in a row!` : ''}` : hi, buttons: [nb], from: learn.from, onFound: () => { if (!right) out.dataset.result = 'found'; }, explore: { fen: learn.at || q.fen, best: learn.at && learn.at !== q.fen ? null : (q.ev || q).best, last: q.last, engine }, hidden: learn.hidden }) : [talk(right ? hi : 'Not correct', text, { tone: right ? 'good' : 'bad' }), acts(nb)]].flat();
+    // Fast mode: right or wrong, the best move, and on to the next one. A right answer moves on by itself.
+    if (fast && (learn || text)) {
+      const goal = learn && [...learn.tabs, ...(learn.hidden?.tabs || [])].find(x => x.kind === 'good'), go = right ? setTimeout(() => nb.isConnected && !document.querySelector('dialog[open]') && next(), 900) : 0;
+      out.replaceChildren(talk(hi, right || shown && learn ? null : goal ? `The best move was ${goal.label}.` : text, { tone: right ? 'good' : 'bad' }), acts(h('button', { onclick: () => { clearTimeout(go); whole(); } }, 'Why?'), nb));
+      if (!right && goal) b.set(goal.fens[0], { arrows: [[goal.mv[0], 'green']] });
+    } else whole();
     out.classList.add('told'); if (it) await S.store.put('items', it); await S.store.set('settings', S.set);
   };
   const giveUp = f => h('button', { onclick: f }, 'Show best move');
@@ -484,8 +512,8 @@ function question(q, i, n, res, pattern, next, o) {
     watch.start(); ask();
   } else {                                       // Your own mistake, or a position to solve: any good move counts
     const e = q.ev || q, played = q.ev && play(new Chess(q.fen), q.uci).san, best = play(new Chess(q.fen), e.best.pv[0]).san;
-    const truth = q.ev ? explain(q.ev) : ['missed_capture', 'missed_tactic', 'missed_mate', 'wrong_capture', 'endgame'].includes(q.pattern) || q.side === 'you' ? explain(q) : `${best} was the strongest move.`;
-    const learn = fromEvent(q.ev || q, { reveal: !!q.ev });
+    const truth = q.ev ? explain(q.ev) : ['missed_capture', 'missed_tactic', 'missed_mate', 'wrong_capture', 'endgame'].includes(q.pattern) || q.side === 'you' ? explain(q) : q.trap ? `${best} was the strongest move. ${play(new Chess(q.fen), q.uci).san} looks normal, but it has a problem.` : `${best} was the strongest move.`;
+    const learn = fromEvent(q.ev || q, { reveal: !!q.ev || !!q.trap });
     const reveal = () => b.set(q.fen, { arrows: [[e.best.pv[0], 'green'], q.ev ? [q.uci, 'red'] : ['', '']] });
     const ask = remind => {
       watch.start();       say(q.ev ? `Find a better move than ${played}.` : `Find a strong move for ${side}.`, [giveUp(() => finish(false, truth, reveal, bestFirst(learn), true)), remind && h('button', { onclick: intro }, 'Show my mistake')]);
@@ -506,11 +534,11 @@ function question(q, i, n, res, pattern, next, o) {
       const tab = missed ? lineTab('bad', played, q.fen, [q.uci], { step: 0, pre: true, short: missed }) : learn.tabs[0];
       out.replaceChildren(demo(b, { tabs: [{ ...tab, say: missed ? 'Can you find the better move now?' : tab.say, cue: !missed && learn.cueFor === 'bad' ? learn.cue : null }] }, { lead: o.review ? `${MARKS[o.review].name}: you played ${played}` : `You played ${played} against ${q.game.opponent}`, explore: { fen: q.fen, best: x.best, engine }, only: true, buttons: [h('button', { class: 'main', onclick: () => ask(true) }, 'Try a move')] }));
     };
-    q.ev && (o.review || !S.items.some(x => x.id === q.id)) ? intro() : ask(!!q.ev);
+    q.ev && !fast && (o.review || !S.items.some(x => x.id === q.id)) ? intro() : ask(!!q.ev);
   }
   };
   // First their last move, then the question: some answers depend on it (en passant).
-  const before = q.last && !o.shown && moving() && undone(q.fen, q.last); o = { ...o, shown: true }; if (!before) return begin();
+  const before = q.last && !o.shown && !fast && moving() && undone(q.fen, q.last); o = { ...o, shown: true }; if (!before) return begin();
   b.set(before); out.replaceChildren(talk('Watch their last move', `${q.last[0]} to ${q.last[1]}`)); setTimeout(() => b.el.isConnected && b.set(q.fen), 420); setTimeout(() => b.el.isConnected && begin(), 1350);
 }
 // "What can they take?": show the capture, then (in your own games) what to do about it.
@@ -540,7 +568,9 @@ function settings() {
     h('section', { class: 'set' }, h('h2', {}, 'Animations'), (() => { const box = h('div', { class: 'seg', role: 'radiogroup' }), draw = () => box.replaceChildren(...[['on', 'Lively'], ['calm', 'Calm'], ['off', 'Off']].map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String(document.documentElement.dataset.motion === v), onclick: () => { S.set.motion = v; S.store.set('settings', S.set); setMotion(v); draw(); toast({ on: 'Lively animations are on.', calm: 'Calm animations are on.', off: 'Animations are off.' }[v]); } }, t))); draw(); return box; })(), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Lively: pieces swing when you move them, and a captured piece breaks apart. Calm: pieces only slide. Off: no animations. When you watch a game, you still see every move.'), fewer() && h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'This device asks all apps to use fewer animations, so they start as Off here. Your choice above always wins.')),
     h('section', { class: 'set' }, h('h2', {}, 'How much the coach explains'), pick('words', [['short', 'Short'], ['full', 'Everything']], 'seg', v => { setWords(v); return v === 'full' ? 'You now see the complete explanations.' : 'You now see short explanations.'; }), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Short: one or two sentences. Tap "Tell me more" to see the rest.')),
     h('section', { class: 'set' }, h('h2', {}, 'Your daily plan'), pick('plan', [['short', 'Short'], ['long', 'Long']], 'seg', v => v === 'long' ? 'Your plan is longer now.' : 'Your plan is shorter now.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'Short: 10 questions, one lesson and one game, on 4 days a week. Long: 20 questions, two lessons and one game, on 5 days a week.')),
-    h('section', { class: 'set' }, h('h2', {}, 'Clock in training'), (() => { const box = h('div', { class: 'seg', role: 'radiogroup' }), draw = () => box.replaceChildren(...[[true, 'On'], [false, 'Off']].map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String((S.set.clock !== false) === v), onclick: () => { keep('clock', v, v ? 'The clock is on.' : 'The clock is off.'); draw(); } }, t))); draw(); return box; })(), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'The clock shows how long you think. There is no time limit. If you answer very quickly and get it wrong a few times, the coach asks you to look at the board first.')),
+    h('section', { class: 'set' }, h('h2', {}, 'Clock in training'), (() => { const box = h('div', { class: 'seg', role: 'radiogroup' }), draw = () => box.replaceChildren(...[[true, 'On'], [false, 'Off']].map(([v, t]) => h('button', { role: 'radio', 'aria-checked': String((S.set.clock !== false) === v), onclick: () => { keep('clock', v, v ? 'The clock is on.' : 'The clock is off.'); draw(); } }, t))); draw(); return box; })(), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'The clock shows how long you think. There is no time limit.')),
+    h('section', { class: 'set' }, h('h2', {}, '"Take your time" reminder'), pick('pause', [[true, 'On'], [false, 'Off']], 'seg', v => v ? 'The reminder is on.' : 'The reminder is off.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'If you answer very quickly and get it wrong a few times, the coach asks you to look at the board first. He does this once each time you open the app, and never in fast mode.')),
+    h('section', { class: 'set' }, h('h2', {}, 'Fast mode in training'), pick('fast', [[true, 'On'], [false, 'Off']], 'seg', v => v ? 'Fast mode is on.' : 'Fast mode is off.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'After a correct answer, the next question comes by itself. Tap "Why?" to see the reason. There is no clock.')),
     h('section', { class: 'set' }, h('h2', {}, 'When the coach stops you'), h('span', { class: 'lab' }, 'In opening practice'), pick('strictOpen', [['calm', 'Big mistakes'], ['normal', 'Mistakes'], ['strict', 'Small ones too']], 'seg', () => 'Saved.'), h('span', { class: 'lab', style: 'margin-top:14px' }, 'In bot games'), pick('strict', [['calm', 'Big mistakes'], ['normal', 'Mistakes'], ['strict', 'Small ones too']], 'seg', () => 'Saved.'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, 'The coach shows you the other mistakes after the game. To play bot games without the coach, turn him off in the Play tab.')),
     h('section', { class: 'set' }, h('h2', {}, 'Player'), h('p', {}, S.user), h('button', { disabled: !!S.job, onclick: async () => { await remember(null); S.store = null; welcome(); } }, 'Switch player'), h('p', { class: 'small quiet', style: 'margin-top:8px' }, "The app saves the progress of each player separately on this device.")),
     h('section', { class: 'set' }, h('h2', {}, 'About'), h('p', { class: 'small quiet' }, 'Pattern Coach is not affiliated with Chess.com or Lichess, and they do not endorse it. It reads the public game data of Chess.com.')),

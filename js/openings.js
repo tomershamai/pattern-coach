@@ -237,7 +237,7 @@ const FIRST = [
     { v: 'Réti Opening', name: 'They play Nf3 and c4', moves: 'Nf3 d5 c4 e6 g3 Nf6 Bg2 Be7 O-O O-O', why: ['Put a pawn in the centre', 'Protect your d5 pawn', 'Bring out a knight', 'Move the bishop so you can castle', 'Castle to keep your king safe'] },
     { v: 'King’s Indian Attack', name: 'They play Nf3 and g3', moves: 'Nf3 d5 g3 Nf6 Bg2 e6 O-O Be7 d3 O-O Nbd2 c5', why: ['Put a pawn in the centre', 'Bring out a knight', 'Open the way for your bishop', 'Move the bishop so you can castle', 'Castle to keep your king safe', 'Put another pawn in the centre'] },
   ] },
-  { id: 'friedliver', color: 'w', group: 'e4', name: 'Knight Attack', when: 'You attack f7 on move 4 with Ng5', match: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5', idea: 'Attack f7 with two pieces, before they can castle.', lines: [
+  { id: 'friedliver', color: 'w', group: 'e4', name: 'Knight Attack (Fried Liver)', when: 'You attack f7 on move 4 with Ng5', match: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5', idea: 'Attack f7 with two pieces, before they can castle.', lines: [
     { v: 'Fried Liver Attack', name: 'They take back with the knight', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke6 Nc3 Nb4 Bb3 c6 a3 Na6 O-O', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Attack f7 a second time', 'Take the pawn and attack the knight', 'Give your knight to bring their king out', 'Give check and attack the knight on d5', 'Attack the pinned knight again', 'Move your bishop back, and keep the pin', 'Attack the knight on b4', 'Castle, so your rook can join the attack'] },
     { v: 'Fried Liver, the king goes back', name: 'Their king runs to e8', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke8 Bxd5 Qf6 Bxc6+ bxc6 Qh5+ Qf7 Qxf7+ Kxf7 d3', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Attack f7 a second time', 'Take the pawn and attack the knight', 'Give your knight to bring their king out', 'Give check and attack the knight on d5', 'Take the knight back. Now you threaten checkmate on f7', 'Trade your bishop for the knight', 'Save your queen with a check', 'Trade queens. You have one more pawn', 'Open the way for your bishop'] },
     { v: 'Polerio Defence', name: 'They attack your bishop with Na5', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Bd3 Nd5 Nf3 Bd6 O-O', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Attack f7 a second time', 'Take the pawn and attack the knight', 'Save your bishop with a check', 'Take the pawn', 'Move your bishop back to safety', 'Their queen attacks your knight, so move it back', 'Castle to keep your king safe'] },
@@ -283,8 +283,10 @@ export function head(g) {
 }
 
 // How the player's own games went in each course, and where they usually left it.
+// Some lessons start at a move that many openings share. Results count only from the moves that make it this opening.
+const REAL = { italian: 'e4 e5 Nf3 Nc6 Bc4', d4: 'd4 d5' };
 export function record(course, games) {
-  const starts = [course.match].flat(); let n = 0, won = 0, known = null; const left = {};
+  const starts = [REAL[course.id] || course.match].flat(); let n = 0, won = 0, known = null; const left = {};
   for (const g of games) {
     if (g.color !== course.color) continue;
     const H = head(g), mv = H.sans;

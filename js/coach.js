@@ -32,10 +32,15 @@ export function proof(was, games, pattern, since, rating = null, rules = RULES) 
   return { was: [was.inGames, was.games, a], now: [now.inGames, now.games, b], better: b < a, sure: l.length >= rules.checkGames && b < f.perGame && chance < rules.chance };
 }
 
+// How training went at the start and now: the first 30 answers or more against the newest 30 or more. null until there are enough.
+export function answers(log) {
+  const l = Object.keys(log || {}).sort().map(k => log[k]).filter(x => x.train), take = a => { let n = 0, r = 0; for (const x of a) { if (n >= 30) break; n += x.train; r += x.right || 0; } return [r, n]; }, all = l.reduce((s, x) => s + x.train, 0);
+  if (all < 60) return null; const was = take(l), now = take([...l].reverse()); return was[1] + now[1] <= all ? { was, now } : null;
+}
 // One line per day: { '2027-01-01': { train, right, opening, game } }
 export function logDay(log, k, t = Date.now(), n = 1) { const d = day(t), x = { ...(log?.[d] || {}) }; x[k] = (x[k] || 0) + n; const out = { ...log, [d]: x }, keys = Object.keys(out).sort(); for (const o of keys.slice(0, -70)) delete out[o]; return out; }
 const DAYS = 7, next = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
-export const active = x => !!x && ((x.train || 0) >= 5 || x.opening > 0 || x.game > 0 || x.ends > 0);
+export const active = x => !!x && ((x.train || 0) >= 3 || x.opening > 0 || x.game > 0 || x.ends > 0);
 export function week(log, games, pattern, t = Date.now()) {
   const from = monday(t), to = next(from, DAYS), days = Array.from({ length: DAYS }, (_, i) => log?.[day(next(from, i))]), g = analysed(games).filter(x => x.endTime * 1000 >= from && x.endTime * 1000 < to), sum = k => days.reduce((n, x) => n + (x?.[k] || 0), 0);
   return { from, days: days.map(active), trained: days.filter(active).length, questions: sum('train'), right: sum('right'), games: g.length, won: g.filter(x => x.result === 'win').length, hit: pattern ? ratesFor(g, pattern).inGames : 0 };

@@ -4,7 +4,7 @@ import { classifyDeep } from './quiet.js';
 import { play, winPct, NAME, seeSquare } from './core.js';
 import { h, plural, showFit, board, sq2, demo, MISSED, once, after, talk, acts, taken, cheer, flash } from './ui.js';
 import { guess, loadNet } from './human.js';
-import { key, level, tree, met, entries, careful, reply, tells, todo } from './practice.js';
+import { key, level, tree, met, entries, careful, blend, reply, tells, todo } from './practice.js';
 import { partner, OPEN_LIMIT, second } from './play.js';
 import { drawWhy } from './core.js';
 import { BOTS, botMove } from './bot.js';
@@ -35,7 +35,8 @@ export async function practise(ctx, course, back) {
     else {
       if (!net) await getting; if (!on()) return;
       const mode = off ? 'free' : book.length && booked < stay ? 'book' : 'leave';
-      if (net) { let ps = guess(net, moves); if (mode !== 'book' && lv.care && Math.random() < lv.care) ps = await careful(ps, fen, eng, lv.tol, lv.nodes); if (!on()) return; m = reply({ fen, people: ps, own: real.get(key(fen)), book, mode, temp: lv.temp, seen: rec.seen }); u = m.uci; }
+      if (net && lv.strong && mode !== 'book') { u = await blend(guess(net, moves), fen, eng, lv.strong); if (!on()) return; }
+      else if (net) { let ps = guess(net, moves); if (mode !== 'book' && lv.care && Math.random() < lv.care) ps = await careful(ps, fen, eng, lv.tol, lv.nodes); if (!on()) return; m = reply({ fen, people: ps, own: real.get(key(fen)), book, mode, temp: lv.temp, seen: rec.seen }); u = m.uci; }
       else u = mode === 'book' ? book[Math.floor(Math.random() * book.length)].uci : await botMove(fen, partner(ctx), eng).catch(() => null);
       if (!u) return broken();
     }
