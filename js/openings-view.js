@@ -7,7 +7,7 @@ import { practise } from './practice-view.js';
 import { loadNet } from './human.js';
 import { level } from './practice.js';
 import { BOTS } from './bot.js';
-import { ALL, SETS, facts, band, choose, often } from './opening-facts.js';
+import { ALL, SETS, shelf, picks, facts, fits, range, band, choose, often } from './opening-facts.js';
 import { STATS, LEVELS } from './opening-stats.js';
 import { h, drop, plural, show, showFit, board, sq2, talk, acts, pawn, cheer } from './ui.js';
 
@@ -18,36 +18,39 @@ export async function nextOpening(ctx) {
   const begun = open.filter(c => seen(c)).sort((a, b) => seen(b) - seen(a))[0], weak = rows.filter(x => x.r.n >= 5).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0], most = rows.sort((a, b) => b.r.n - a.r.n)[0], c = begun || weak?.c || most?.c;
   return c && { name: c.name, start: () => learn(ctx, c, { guided: seen(c) < c.lines.length }) };
 }
-let side = 'w', set = 'mine', find = '';                                          // what the library shows: colour, set, search words
+let side = 'w', set = 'all', find = '', from = null;                               // colour, list and search words of the library; from: where in the library you were
+const badge = c => h('span', { class: 'elo', 'aria-label': `For ratings: ${range(c)}` }, range(c));
+const sides = draw => h('div', { class: 'sides', role: 'group', 'aria-label': 'Your colour' }, [['w', 'With White'], ['b', 'With Black']].map(([c, t]) => h('button', { 'aria-pressed': String(side === c), onclick: () => { side = c; draw(); } }, pawn(c), t)));
+// One opening in a list: its name and first moves, what it means for you, the ratings it suits, how often people play it.
+const row = (ctx, st, c, b, go) => { const known = mastery(st, c), fit = fits(ctx, c); return h('li', {}, h('button', { class: 'item op', onclick: go }, pawn(c.color), h('span', { class: 'who' }, h('strong', {}, c.name), h('span', {}, c.when), fit ? h('span', { class: 'fit-' + fit[1] }, fit[0]) : null), h('span', { class: 'r' }, badge(c), h('span', { class: 'num' }, often(STATS[c.id].s[b])), known ? pips(known, c.lines.length) : null))); };
 export async function openingsHome(ctx) {
-  const st = (await ctx.S.store.get('openings')) || {}; if (ctx.S.view !== 'openings') return;
+  const st = (await ctx.S.store.get('openings')) || {}; if (ctx.S.view !== 'openings') return; from = null; choose(null);
   loadNet(level(ctx.scoped(), ctx.S.set.partner).net).catch(() => {});            // so Practice also works offline later
-  const rows = COURSES.map(c => ({ c, r: record(c, ctx.scoped()) }));
+  const rows = COURSES.map(c => ({ c, r: record(c, ctx.scoped()) })), me = ctx.rating(), b = band(ctx);
   // Worst results first, as long as there are enough games to say anything.
-  const weak = rows.filter(x => x.r.n >= 5 && mastery(st, x.c) < x.c.lines.length).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0];
-  const yours = rows.filter(x => x.r.n >= 2).sort((a, b) => b.r.n - a.r.n), tag = t => h('span', { class: 'tag' }, t);
-  const mine = ({ c, r }) => h('li', {}, h('button', { class: 'item op', onclick: () => course(ctx, c) }, pawn(c.color), h('span', { class: 'who' }, h('strong', {}, c.name), h('span', {}, `You won ${r.won} of ${plural(r.n, 'game')}`)), h('span', { class: 'r' }, weak?.c === c ? tag('Start here') : null, pips(mastery(st, c), c.lines.length))));
-  const row = (c, b) => { const x = STATS[c.id], known = mastery(st, c); return h('li', {}, h('button', { class: 'item op', onclick: () => course(ctx, c) }, pawn(c.color), h('span', { class: 'who' }, h('strong', {}, c.name), h('span', {}, c.when)),
-    h('span', { class: 'r' }, x.d[b] >= 2 ? tag('Good results') : null, h('span', { class: 'num' }, often(x.s[b])), known ? pips(known, c.lines.length) : null))); };
+  const weak = rows.filter(x => x.r.n >= 5 && mastery(st, x.c) < x.c.lines.length).sort((a, b) => a.r.won / a.r.n - b.r.won / b.r.n)[0], yours = rows.filter(x => x.r.n >= 2).sort((a, b) => b.r.n - a.r.n);
+  const mine = ({ c, r }) => h('li', {}, h('button', { class: 'item op', onclick: () => course(ctx, c) }, pawn(c.color), h('span', { class: 'who' }, h('strong', {}, c.name), h('span', {}, `You won ${r.won} of ${plural(r.n, 'game')}`), weak?.c === c ? h('span', { class: 'fit-good' }, 'Start here') : null), h('span', { class: 'r' }, badge(c), pips(mastery(st, c), c.lines.length))));
   const mineBox = h('div'), few = all => mineBox.replaceChildren(h('ul', { class: 'list' }, (all ? yours : yours.slice(0, 3)).map(mine)), !all && yours.length > 3 ? h('button', { class: 'link', onclick: () => few(true) }, `Show all ${yours.length}`) : ''); few(yours.length < 5);
-  const box = h('div'), tabs = h('div', { class: 'sides', role: 'group', 'aria-label': 'Your colour' }), sets = h('div', { class: 'sets', role: 'group', 'aria-label': 'Which openings' }), about = h('p', { class: 'small quiet' });
-  const lv = drop({ label: 'Level of the players', list: LEVELS.map((t, i) => [String(i), 'Players rated ' + t.toLowerCase()]), art: i => h('span', { class: 'rungs', 'aria-hidden': 'true' }, LEVELS.map((_, j) => h('i', { class: j <= +i ? 'on' : '' }))), now: () => String(band(ctx)), pick: i => { choose(+i); draw(); } }), seek = h('input', { type: 'text', placeholder: 'Search by name or moves', 'aria-label': 'Search by name or moves', value: find, oninput: () => { find = seek.value; list(); } });
-  const list = () => { const b = band(ctx), q = find.trim().toLowerCase(), l = ALL.filter(c => c.color === side && (set !== 'all' || !q || `${c.name} ${c.when} ${[c.match].flat()[0]}`.toLowerCase().includes(q))), made = SETS[set][2](l, b).filter(x => x[1].length);
-    box.replaceChildren(...made.flatMap(([t, x]) => [t && h('h3', { class: 'sub' }, t), h('ul', { class: 'list' }, x.map(c => row(c, b)))]).filter(Boolean), made.length ? '' : h('p', {}, set === 'all' ? 'No opening has this name.' : 'There is nothing in this list at this level.')); };
-  const draw = () => {
-    tabs.replaceChildren(...[['w', 'With White'], ['b', 'With Black']].map(([c, t]) => h('button', { 'aria-pressed': String(side === c), onclick: () => { side = c; draw(); } }, pawn(c), t)));
-    sets.replaceChildren(...Object.entries(SETS).map(([k, [t]]) => h('button', { 'aria-pressed': String(set === k), onclick: () => { set = k; draw(); } }, t)));
-    about.textContent = SETS[set][1]; about.hidden = !SETS[set][1]; seek.hidden = set !== 'all'; list();
-  };
-  draw();
+  const box = h('div'), draw = () => box.replaceChildren(sides(draw), ...picks(side, b).flatMap(([t, l]) => [h('h3', { class: 'sub' }, t), h('ul', { class: 'list' }, l.map(c => row(ctx, st, c, b, () => course(ctx, c))))])); draw();
   show(h('div', { class: 'narrow' }, h('h1', {}, 'Openings'), yours.length ? [h('h2', { style: 'margin-top:1rem' }, 'Your openings'), mineBox] : null,
-    h('h2', {}, `Library: ${ALL.length} openings`), tabs, lv, sets, about, seek, box));
+    h('h2', {}, me ? 'Openings for your rating' : 'Good openings to start with'), me ? h('p', { class: 'small quiet' }, `Your rating is about ${me}. The numbers next to an opening show the ratings where it fits best.`) : null, box,
+    h('button', { class: 'wide more', onclick: () => library(ctx) }, `More openings (${ALL.length})`)));
+}
+// Every opening, the most played ones first.
+async function library(ctx) {
+  ctx.redraw = () => library(ctx); const st = (await ctx.S.store.get('openings')) || {}, top = from, box = h('div'), tabs = h('div'), sets = h('div', { class: 'sets', role: 'group', 'aria-label': 'Which openings' }), about = h('p', { class: 'small quiet' });
+  const lv = drop({ label: 'Level of the players', list: LEVELS.map((t, i) => [String(i), 'Players rated ' + t.toLowerCase()]), art: i => h('span', { class: 'rungs', 'aria-hidden': 'true' }, LEVELS.map((_, j) => h('i', { class: j <= +i ? 'on' : '' }))), now: () => String(band(ctx)), pick: i => { choose(+i); draw(); } }), seek = h('input', { type: 'text', placeholder: 'Search by name or moves', 'aria-label': 'Search by name or moves', value: find, oninput: () => { find = seek.value; list(); } });
+  const open = c => () => { from = scrollY; course(ctx, c); };
+  const list = () => { const b = band(ctx), q = find.trim().toLowerCase(), l = shelf(side, set, b).filter(c => !q || `${c.name} ${c.when} ${[c.match].flat()[0]}`.toLowerCase().includes(q));
+    about.textContent = `${plural(l.length, 'opening')}. The most played ones at this level come first.`; about.hidden = !l.length; box.replaceChildren(l.length ? h('ul', { class: 'list' }, l.map(c => row(ctx, st, c, b, open(c)))) : h('p', {}, q ? 'No opening in this list has this name.' : 'There is nothing in this list at this level.')); };
+  const draw = () => { tabs.replaceChildren(sides(draw)); sets.replaceChildren(...Object.entries(SETS).map(([k, [t]]) => h('button', { 'aria-pressed': String(set === k), onclick: () => { set = k; draw(); } }, t))); list(); };
+  lv.classList.add('rated');   draw(); show(h('div', { class: 'narrow' }, h('button', { class: 'link', onclick: () => ctx.go('openings') }, 'Back'), h('h1', {}, 'All openings'), tabs, lv, sets, seek, about, box)); scrollTo(0, top || 0);
 }
 export async function course(ctx, c) {
   ctx.redraw = () => course(ctx, c);
-  const st = (await ctx.S.store.get('openings')) || {}, pr = ((await ctx.S.store.get('practice')) || {})[c.id], lv = level(ctx.scoped(), ctx.S.set.partner), foe = BOTS.find(b => b.id === lv.pick), r = record(c, ctx.scoped()), l = r.left[0], from = [c.match].flat()[0].split(' ').length, at = steps(c, 0)[from > 4 && c.lines[0].moves.split(' ').length > from ? from - 1 : steps(c, 0).length - 1], b = board(at.after, { color: c.color, last: from > 4 ? sq2(at.uci) : undefined, label: `A position from the ${c.name}` });
-  const known = c.lines.filter((_, i) => st[lineId(c, i)]).length, all = c.lines.length;
-  show(h('button', { class: 'link', onclick: () => ctx.go('openings') }, 'All openings'), h('div', { class: 'split' }, h('div', {}, h('h1', {}, c.name), h('p', { class: 'habit' }, c.idea), b.el),
+  const st = (await ctx.S.store.get('openings')) || {}, pr = ((await ctx.S.store.get('practice')) || {})[c.id], lv = level(ctx.scoped(), ctx.S.set.partner), foe = BOTS.find(b => b.id === lv.pick), r = record(c, ctx.scoped()), l = r.left[0], ply = [c.match].flat()[0].split(' ').length, at = steps(c, 0)[ply > 4 && c.lines[0].moves.split(' ').length > ply ? ply - 1 : steps(c, 0).length - 1], b = board(at.after, { color: c.color, last: ply > 4 ? sq2(at.uci) : undefined, label: `A position from the ${c.name}` });
+  const fit = fits(ctx, c), known = c.lines.filter((_, i) => st[lineId(c, i)]).length, all = c.lines.length;
+  show(h('button', { class: 'link', onclick: () => from === null ? ctx.go('openings') : library(ctx) }, from === null ? 'Openings' : 'All openings'), h('div', { class: 'split' }, h('div', {}, h('h1', {}, c.name), h('p', { class: 'suit' }, badge(c), fit ? h('span', { class: 'fit-' + fit[1] }, fit[0]) : null), h('p', { class: 'habit' }, c.idea), b.el),
     h('div', { class: 'under' }, h('button', { class: (known === all ? '' : 'main ') + 'wide', onclick: () => learn(ctx, c, { guided: known < all }) }, !known ? 'Learn' : known < all ? 'Continue learning' : 'Play without arrows'),
       h('button', { class: (known === all ? 'main ' : '') + 'wide', style: 'margin-top:8px', onclick: () => practise(ctx, c, () => course(ctx, c)) }, 'Practice'),
       h('p', { class: 'small quiet', style: 'margin:8px 0 0' }, pr ? `You practised ${plural(pr.n, 'time')}. ${pr.clean} of them without a big mistake or a hint. ` : 'Your opponent also plays moves that are not in the lesson, like in real games. ', foe ? `You play against ${foe.name}, level ${foe.level}. ` : lv.rating ? `They play like your real opponents, rated about ${lv.rating}. ` : '', h('button', { class: 'link', onclick: () => ctx.go('settings') }, 'Change')),
