@@ -7,7 +7,7 @@ import { CAST, person } from './practice.js';
 import { BOTS, botMove, epd } from './bot.js';
 import { portrait, poster } from './faces.js';
 import { askKind, shouldAsk } from './pace.js';
-import { h, openModal, plural, show, showFit, board, mini, sq2, iconBtn, demo, fromEvent, after, talk, acts, MISSED, once, taken, cheer, flash } from './ui.js';
+import { h, sure, openModal, plural, show, showFit, board, mini, sq2, iconBtn, demo, fromEvent, after, talk, acts, MISSED, once, taken, cheer, flash } from './ui.js';
 
 let run = 0, B = null;                      // `run` changes whenever the screen is left, so late answers are dropped
 export const leavePlay = () => { run++; };
@@ -126,7 +126,7 @@ export async function playFrom(ctx, game) {
       const r = await ref.catch(() => null); if (!r?.pv[0] || !live() || ch.fen() !== fen) return; hint++; const d = fromEvent({ fen, best: r, pattern: 'drift' }, { reveal: false }).tabs[0];
       b.set(fen, { last: last(), onMove: u => moved(fen, u), hit: hint === 1 ? [] : d.show?.hit, arrows: hint === 1 ? [[r.pv[0].slice(0, 2).repeat(2), 'green']] : [[r.pv[0], 'green']] });
       speak(hint === 1 ? `Look at your ${NAME[ch.get(r.pv[0].slice(0, 2)).type]}.` : `${d.label}. ${d.cap}.`);
-    }), P.moves.length - base > 1 && btn('Take back', () => { if (P.moves.length - base < 2) return; ch.undo(); ch.undo(); P.moves.splice(-2); save(); yourTurn(); }), btn('Resign', () => { if (confirm('Resign this game?')) finish(P.won ? 'You stopped this game' : `${bot.name} wins`, true); }));
+    }), P.moves.length - base > 1 && btn('Take back', () => { if (P.moves.length - base < 2) return; ch.undo(); ch.undo(); P.moves.splice(-2); save(); yourTurn(); }), btn('Resign', e => sure(e.currentTarget, { ask: 'Resign this game?', no: 'Keep playing', yes: 'Resign', act: () => finish(P.won ? 'You stopped this game' : `${bot.name} wins`, true) })));
     const speak = (x, extra) => side.replaceChildren(P.coach || hint ? talk(x, null, { extra }) : h('p', { class: 'ask' }, x), row);
     danger ? speak('One of your pieces is in danger. Do you see which one?', h('button', { class: 'link', onclick: () => { b.set(fen, { last: last(), hit: danger, onMove: u => moved(fen, u) }); speak(`Your ${NAME[ch.get(danger[0]).type]} is in danger.`); } }, 'Show me')) : speak(P.won && P.moves.length === base ? 'Now find a better move' : 'Your move');
     if (P.won && P.moves.length === base) side.querySelector('.bubble')?.append(h('p', {}, 'Take your time. I play the other side.'));

@@ -136,6 +136,14 @@ export function drop({ label, list, art, now, pick, host = document }) {
   box.addEventListener('keydown', e => { if (menu.hidden) return; const all = [...menu.children], k = all.indexOf(document.activeElement), to = { ArrowDown: k + 1, ArrowUp: k < 0 ? all.length - 1 : k - 1, Home: 0, End: all.length - 1 }[e.key]; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); toggle(false); cur.focus(); } else if (to !== undefined) { e.preventDefault(); all[(to + all.length) % all.length].focus(); } });
   draw(); return box;
 }
+// "Are you sure?" in a small window above the button itself, never the phone's own pop-up. Tapping somewhere else means no.
+export function sure(btn, { ask, yes, no, act }) {
+  const old = btn.parentElement.querySelector('.sure'); if (old) return old.shut();
+  const out = e => { if (!box.isConnected || !box.contains(e.target) && !btn.contains(e.target)) shut(); }, key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); btn.focus({ preventScroll: true }); } };
+  const shut = () => { box.remove(); btn.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', out, true); removeEventListener('keydown', key, true); };
+  const box = h('div', { class: 'sure', role: 'alertdialog', 'aria-label': ask }, h('p', {}, ask), h('div', {}, h('button', { onclick: () => { shut(); btn.focus({ preventScroll: true }); } }, no), h('button', { class: 'yes', onclick: once(() => { shut(); act(); }) }, yes)));
+  box.shut = shut; btn.parentElement.classList.add('asks'); btn.parentElement.append(box); btn.setAttribute('aria-expanded', 'true'); addEventListener('pointerdown', out, true); addEventListener('keydown', key, true); box.querySelector('button').focus({ preventScroll: true });
+}
 // The opponent's last move in one of your own games, just before a given ply.
 const played = new WeakMap();
 export function lastMove(g, ply) {

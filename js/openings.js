@@ -2,8 +2,9 @@
 // Each line: moves, then a short reason for each of YOUR moves.
 import { Chess } from '../vendor/chess.js';
 import { uciOf } from './core.js';
+import { MORE } from './openings-more.js';
 
-export const COURSES = [
+const FIRST = [
   { id: 'italian', color: 'w', group: 'e4', name: 'Italian Game', when: 'You play e4, they play e5', match: 'e4 e5', idea: 'Bring out your pieces fast, point your bishop at f7, and castle.', lines: [
     { v: 'Giuoco Pianissimo', name: 'Main moves', moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Prepare to play d4', 'Protect your e4 pawn', 'Castle to keep your king safe', 'Put your rook behind the e4 pawn'] },
     { v: 'Two Knights Defence', name: 'They play Nf6 on move 3', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O Re1 d6 c3', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Protect your e4 pawn first', 'Castle to keep your king safe', 'Put your rook behind the e4 pawn', 'Prepare to play d4, and give your bishop a safe square on c2'] },
@@ -236,10 +237,20 @@ export const COURSES = [
     { v: 'Réti Opening', name: 'They play Nf3 and c4', moves: 'Nf3 d5 c4 e6 g3 Nf6 Bg2 Be7 O-O O-O', why: ['Put a pawn in the centre', 'Protect your d5 pawn', 'Bring out a knight', 'Move the bishop so you can castle', 'Castle to keep your king safe'] },
     { v: 'King’s Indian Attack', name: 'They play Nf3 and g3', moves: 'Nf3 d5 g3 Nf6 Bg2 e6 O-O Be7 d3 O-O Nbd2 c5', why: ['Put a pawn in the centre', 'Bring out a knight', 'Open the way for your bishop', 'Move the bishop so you can castle', 'Castle to keep your king safe', 'Put another pawn in the centre'] },
   ] },
+  { id: 'friedliver', color: 'w', group: 'e4', name: 'Knight Attack', when: 'You attack f7 on move 4 with Ng5', match: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5', idea: 'Attack f7 with two pieces, before they can castle.', lines: [
+    { v: 'Fried Liver Attack', name: 'They take back with the knight', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke6 Nc3 Nb4 Bb3 c6 a3 Na6 O-O', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Attack f7 a second time', 'Take the pawn and attack the knight', 'Give your knight to bring their king out', 'Give check and attack the knight on d5', 'Attack the pinned knight again', 'Move your bishop back, and keep the pin', 'Attack the knight on b4', 'Castle, so your rook can join the attack'] },
+    { v: 'Fried Liver, the king goes back', name: 'Their king runs to e8', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke8 Bxd5 Qf6 Bxc6+ bxc6 Qh5+ Qf7 Qxf7+ Kxf7 d3', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Attack f7 a second time', 'Take the pawn and attack the knight', 'Give your knight to bring their king out', 'Give check and attack the knight on d5', 'Take the knight back. Now you threaten checkmate on f7', 'Trade your bishop for the knight', 'Save your queen with a check', 'Trade queens. You have one more pawn', 'Open the way for your bishop'] },
+    { v: 'Polerio Defence', name: 'They attack your bishop with Na5', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Bd3 Nd5 Nf3 Bd6 O-O', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Attack f7 a second time', 'Take the pawn and attack the knight', 'Save your bishop with a check', 'Take the pawn', 'Move your bishop back to safety', 'Their queen attacks your knight, so move it back', 'Castle to keep your king safe'] },
+    { v: 'Fritz Variation', name: 'They play Nd4', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nd4 c3 Nf5 O-O h6 Nf3 Bd6 Nxe5', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Attack f7 a second time', 'Take the pawn and attack the knight', 'Attack the knight with a pawn', 'Castle to keep your king safe', 'Move your knight back and attack e5', 'Take a free pawn. If their bishop takes, your rook attacks it on e1'] },
+    { v: 'Traxler Counterattack', name: 'They attack f2 with Bc5', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 Bc5 Bxf7+ Ke7 Bb3 Rf8 O-O d6 Nc3', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Attack f7 a second time', 'Take the pawn with check. Do not take with the knight', 'Move your bishop back to safety', 'Castle, because they attack f2', 'Bring out your other knight. It can go to d5'] },
+    { v: 'Queen on e7', name: 'They protect f7 with the queen', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 Qe7 Bxf7+ Kd8 Bb3 h6 Nf7+ Ke8 Nxh8', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Attack f7 a second time', 'Take the pawn with check. Now they cannot castle', 'Move your bishop back to safety', 'Attack the king and the rook', 'Take the rook'] },
+    { v: 'Ponziani-Steinitz Gambit', name: 'They take on e4', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 Nxe4 Bxf7+ Ke7 d4 h6 Nxe4 Kxf7 d5', why: ['Put a pawn in the centre', 'Attack the e5 pawn', 'Point your bishop at f7', 'Attack f7 a second time', 'Take the pawn with check', 'Open the centre, because their king is there', 'Take their knight', 'Attack their knight and win space'] },
+  ] },
 ];
 // Simple moves and clear plans, best first for new players. Everything else is offered as advanced.
+export const COURSES = [...FIRST, ...MORE];
 export const EASY = ['italian', 'scotch', 'fourknights', 'london', 'qg', 'vienna', 'bishops', 'ruy', 'scandi', 'wsic', 'wfrench', 'wcaro', 'wpirc', 'walekhine', 'windian', 'e5', 'attack', 'd4', 'caro', 'french', 'bscandi', 'vsflank', 'sicilian', 'philidor'];
-export const easy = id => EASY.includes(id);
+export const easy = id => EASY.includes(id) || MORE.some(c => c.id === id && c.hard === 1);
 
 export const lineId = (c, i) => `${c.id}:${i}`;
 const memo = new Map();

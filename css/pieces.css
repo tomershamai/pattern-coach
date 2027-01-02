@@ -1,7 +1,7 @@
 /* Made by tools/pieces.py. The picture sits on ::before, so a piece can lean and swing without moving off its square. */
 .cg-wrap piece { background-image: none !important; }
 .cg-wrap piece::before { content: ''; position: absolute; inset: 0; background: var(--pc) center / cover no-repeat; }
-.cg-wrap piece.pawn.white { --pc: var(--classic-pw); } [data-set=classic] .tk.p.lite, .swatch .tk.p.lite:where(*) { background-image: var(--classic-pw); }
+.cg-wrap piece.pawn.white { --pc: var(--classic-pw); } [data-set=classic] .tk.p.lite, .swatch .tk.p.lite:where(*), .mb .tk.p.lite { background-image: var(--classic-pw); }
 [data-pieces=carved] .cg-wrap piece.pawn.white { --pc: var(--carved-pw); } [data-set=carved] .tk.p.lite, [data-pieces=carved] .tk.p.lite:not([data-set] *) { background-image: var(--carved-pw); }
 [data-pieces=modern] .cg-wrap piece.pawn.white { --pc: var(--modern-pw); } [data-set=modern] .tk.p.lite, [data-pieces=modern] .tk.p.lite:not([data-set] *) { background-image: var(--modern-pw); }
 [data-pieces=space] .cg-wrap piece.pawn.white { --pc: var(--space-pw); } [data-set=space] .tk.p.lite, [data-pieces=space] .tk.p.lite:not([data-set] *) { background-image: var(--space-pw); }
@@ -12,7 +12,7 @@
 [data-pieces=egypt] .cg-wrap piece.pawn.white { --pc: var(--egypt-pw); } [data-set=egypt] .tk.p.lite, [data-pieces=egypt] .tk.p.lite:not([data-set] *) { background-image: var(--egypt-pw); }
 [data-pieces=deep] .cg-wrap piece.pawn.white { --pc: var(--deep-pw); } [data-set=deep] .tk.p.lite, [data-pieces=deep] .tk.p.lite:not([data-set] *) { background-image: var(--deep-pw); }
 [data-pieces=cats] .cg-wrap piece.pawn.white { --pc: var(--cats-pw); } [data-set=cats] .tk.p.lite, [data-pieces=cats] .tk.p.lite:not([data-set] *) { background-image: var(--cats-pw); }
-.cg-wrap piece.pawn.black { --pc: var(--classic-pb); } [data-set=classic] .tk.p.dark, .swatch .tk.p.dark:where(*) { background-image: var(--classic-pb); }
+.cg-wrap piece.pawn.black { --pc: var(--classic-pb); } [data-set=classic] .tk.p.dark, .swatch .tk.p.dark:where(*), .mb .tk.p.dark { background-image: var(--classic-pb); }
 [data-pieces=carved] .cg-wrap piece.pawn.black { --pc: var(--carved-pb); } [data-set=carved] .tk.p.dark, [data-pieces=carved] .tk.p.dark:not([data-set] *) { background-image: var(--carved-pb); }
 [data-pieces=modern] .cg-wrap piece.pawn.black { --pc: var(--modern-pb); } [data-set=modern] .tk.p.dark, [data-pieces=modern] .tk.p.dark:not([data-set] *) { background-image: var(--modern-pb); }
 [data-pieces=space] .cg-wrap piece.pawn.black { --pc: var(--space-pb); } [data-set=space] .tk.p.dark, [data-pieces=space] .tk.p.dark:not([data-set] *) { background-image: var(--space-pb); }
@@ -23,7 +23,7 @@
 [data-pieces=egypt] .cg-wrap piece.pawn.black { --pc: var(--egypt-pb); } [data-set=egypt] .tk.p.dark, [data-pieces=egypt] .tk.p.dark:not([data-set] *) { background-image: var(--egypt-pb); }
 [data-pieces=deep] .cg-wrap piece.pawn.black { --pc: var(--deep-pb); } [data-set=deep] .tk.p.dark, [data-pieces=deep] .tk.p.dark:not([data-set] *) { background-image: var(--deep-pb); }
 [data-pieces=cats] .cg-wrap piece.pawn.black { --pc: var(--cats-pb); } [data-set=cats] .tk.p.dark, [data-pieces=cats] .tk.p.dark:not([data-set] *) { background-image: var(--cats-pb); }
-.cg-wrap piece.rook.white { --pc: var(--classic-rw); } [data-set=classic] .tk.r.lite, .swatch .tk.r.lite:where(*) { background-image: var(--classic-rw); }
+.cg-wrap piece.rook.white { --pc: var(--classic-rw); } [data-set=classic] .tk.r.lite, .swatch .tk.r.lite:where(*), .mb .tk.r.lite { background-image: var(--classic-rw); }
 [data-pieces=carved] .cg-wrap piece.rook.white { --pc: var(--carved-rw); } [data-set=carved] .tk.r.lite, [data-pieces=carved] .tk.r.lite:not([data-set] *) { background-image: var(--carved-rw); }
 [data-pieces=modern] .cg-wrap piece.rook.white { --pc: var(--modern-rw); } [data-set=modern] .tk.r.lite, [data-pieces=modern] .tk.r.lite:not([data-set] *) { background-image: var(--modern-rw); }
 [data-pieces=space] .cg-wrap piece.rook.white { --pc: var(--space-rw); } [data-set=space] .tk.r.lite, [data-pieces=space] .tk.r.lite:not([data-set] *) { background-image: var(--space-rw); }
@@ -34,7 +34,7 @@
 [data-pieces=egypt] .cg-wrap piece.rook.white { --pc: var(--egypt-rw); } [data-set=egypt] .tk.r.lite, [data-pieces=egypt] .tk.r.lite:not([data-set] *) { background-image: var(--egypt-rw); }
 [data-pieces=deep] .cg-wrap piece.rook.white { --pc: var(--deep-rw); } [data-set=deep] .tk.r.lite, [data-pieces=deep] .tk.r.lite:not([data-set] *) { background-image: var(--deep-rw); }
 [data-pieces=cats] .cg-wrap piece.rook.white { --pc: var(--cats-rw); } [data-set=cats] .tk.r.lite, [data-pieces=cats] .tk.r.lite:not([data-set] *) { background-image: var(--cats-rw); }
-.cg-wrap piece.rook.black { --pc: var(--classic-rb); } [data-set=classic] .tk.r.dark, .swatch .tk.r.dark:where(*) { background-image: var(--classic-rb); }
+.cg-wrap piece.rook.black { --pc: var(--classic-rb); } [data-set=classic] .tk.r.dark, .swatch .tk.r.dark:where(*), .mb .tk.r.dark { background-image: var(--classic-rb); }
 [data-pieces=carved] .cg-wrap piece.rook.black { --pc: var(--carved-rb); } [data-set=carved] .tk.r.dark, [data-pieces=carved] .tk.r.dark:not([data-set] *) { background-image: var(--carved-rb); }
 [data-pieces=modern] .cg-wrap piece.rook.black { --pc: var(--modern-rb); } [data-set=modern] .tk.r.dark, [data-pieces=modern] .tk.r.dark:not([data-set] *) { background-image: var(--modern-rb); }
 [data-pieces=space] .cg-wrap piece.rook.black { --pc: var(--space-rb); } [data-set=space] .tk.r.dark, [data-pieces=space] .tk.r.dark:not([data-set] *) { background-image: var(--space-rb); }
@@ -45,7 +45,7 @@
 [data-pieces=egypt] .cg-wrap piece.rook.black { --pc: var(--egypt-rb); } [data-set=egypt] .tk.r.dark, [data-pieces=egypt] .tk.r.dark:not([data-set] *) { background-image: var(--egypt-rb); }
 [data-pieces=deep] .cg-wrap piece.rook.black { --pc: var(--deep-rb); } [data-set=deep] .tk.r.dark, [data-pieces=deep] .tk.r.dark:not([data-set] *) { background-image: var(--deep-rb); }
 [data-pieces=cats] .cg-wrap piece.rook.black { --pc: var(--cats-rb); } [data-set=cats] .tk.r.dark, [data-pieces=cats] .tk.r.dark:not([data-set] *) { background-image: var(--cats-rb); }
-.cg-wrap piece.knight.white { --pc: var(--classic-nw); } [data-set=classic] .tk.n.lite, .swatch .tk.n.lite:where(*) { background-image: var(--classic-nw); }
+.cg-wrap piece.knight.white { --pc: var(--classic-nw); } [data-set=classic] .tk.n.lite, .swatch .tk.n.lite:where(*), .mb .tk.n.lite { background-image: var(--classic-nw); }
 [data-pieces=carved] .cg-wrap piece.knight.white { --pc: var(--carved-nw); } [data-set=carved] .tk.n.lite, [data-pieces=carved] .tk.n.lite:not([data-set] *) { background-image: var(--carved-nw); }
 [data-pieces=modern] .cg-wrap piece.knight.white { --pc: var(--modern-nw); } [data-set=modern] .tk.n.lite, [data-pieces=modern] .tk.n.lite:not([data-set] *) { background-image: var(--modern-nw); }
 [data-pieces=space] .cg-wrap piece.knight.white { --pc: var(--space-nw); } [data-set=space] .tk.n.lite, [data-pieces=space] .tk.n.lite:not([data-set] *) { background-image: var(--space-nw); }
@@ -56,7 +56,7 @@
 [data-pieces=egypt] .cg-wrap piece.knight.white { --pc: var(--egypt-nw); } [data-set=egypt] .tk.n.lite, [data-pieces=egypt] .tk.n.lite:not([data-set] *) { background-image: var(--egypt-nw); }
 [data-pieces=deep] .cg-wrap piece.knight.white { --pc: var(--deep-nw); } [data-set=deep] .tk.n.lite, [data-pieces=deep] .tk.n.lite:not([data-set] *) { background-image: var(--deep-nw); }
 [data-pieces=cats] .cg-wrap piece.knight.white { --pc: var(--cats-nw); } [data-set=cats] .tk.n.lite, [data-pieces=cats] .tk.n.lite:not([data-set] *) { background-image: var(--cats-nw); }
-.cg-wrap piece.knight.black { --pc: var(--classic-nb); } [data-set=classic] .tk.n.dark, .swatch .tk.n.dark:where(*) { background-image: var(--classic-nb); }
+.cg-wrap piece.knight.black { --pc: var(--classic-nb); } [data-set=classic] .tk.n.dark, .swatch .tk.n.dark:where(*), .mb .tk.n.dark { background-image: var(--classic-nb); }
 [data-pieces=carved] .cg-wrap piece.knight.black { --pc: var(--carved-nb); } [data-set=carved] .tk.n.dark, [data-pieces=carved] .tk.n.dark:not([data-set] *) { background-image: var(--carved-nb); }
 [data-pieces=modern] .cg-wrap piece.knight.black { --pc: var(--modern-nb); } [data-set=modern] .tk.n.dark, [data-pieces=modern] .tk.n.dark:not([data-set] *) { background-image: var(--modern-nb); }
 [data-pieces=space] .cg-wrap piece.knight.black { --pc: var(--space-nb); } [data-set=space] .tk.n.dark, [data-pieces=space] .tk.n.dark:not([data-set] *) { background-image: var(--space-nb); }
@@ -67,7 +67,7 @@
 [data-pieces=egypt] .cg-wrap piece.knight.black { --pc: var(--egypt-nb); } [data-set=egypt] .tk.n.dark, [data-pieces=egypt] .tk.n.dark:not([data-set] *) { background-image: var(--egypt-nb); }
 [data-pieces=deep] .cg-wrap piece.knight.black { --pc: var(--deep-nb); } [data-set=deep] .tk.n.dark, [data-pieces=deep] .tk.n.dark:not([data-set] *) { background-image: var(--deep-nb); }
 [data-pieces=cats] .cg-wrap piece.knight.black { --pc: var(--cats-nb); } [data-set=cats] .tk.n.dark, [data-pieces=cats] .tk.n.dark:not([data-set] *) { background-image: var(--cats-nb); }
-.cg-wrap piece.bishop.white { --pc: var(--classic-bw); } [data-set=classic] .tk.b.lite, .swatch .tk.b.lite:where(*) { background-image: var(--classic-bw); }
+.cg-wrap piece.bishop.white { --pc: var(--classic-bw); } [data-set=classic] .tk.b.lite, .swatch .tk.b.lite:where(*), .mb .tk.b.lite { background-image: var(--classic-bw); }
 [data-pieces=carved] .cg-wrap piece.bishop.white { --pc: var(--carved-bw); } [data-set=carved] .tk.b.lite, [data-pieces=carved] .tk.b.lite:not([data-set] *) { background-image: var(--carved-bw); }
 [data-pieces=modern] .cg-wrap piece.bishop.white { --pc: var(--modern-bw); } [data-set=modern] .tk.b.lite, [data-pieces=modern] .tk.b.lite:not([data-set] *) { background-image: var(--modern-bw); }
 [data-pieces=space] .cg-wrap piece.bishop.white { --pc: var(--space-bw); } [data-set=space] .tk.b.lite, [data-pieces=space] .tk.b.lite:not([data-set] *) { background-image: var(--space-bw); }
@@ -78,7 +78,7 @@
 [data-pieces=egypt] .cg-wrap piece.bishop.white { --pc: var(--egypt-bw); } [data-set=egypt] .tk.b.lite, [data-pieces=egypt] .tk.b.lite:not([data-set] *) { background-image: var(--egypt-bw); }
 [data-pieces=deep] .cg-wrap piece.bishop.white { --pc: var(--deep-bw); } [data-set=deep] .tk.b.lite, [data-pieces=deep] .tk.b.lite:not([data-set] *) { background-image: var(--deep-bw); }
 [data-pieces=cats] .cg-wrap piece.bishop.white { --pc: var(--cats-bw); } [data-set=cats] .tk.b.lite, [data-pieces=cats] .tk.b.lite:not([data-set] *) { background-image: var(--cats-bw); }
-.cg-wrap piece.bishop.black { --pc: var(--classic-bb); } [data-set=classic] .tk.b.dark, .swatch .tk.b.dark:where(*) { background-image: var(--classic-bb); }
+.cg-wrap piece.bishop.black { --pc: var(--classic-bb); } [data-set=classic] .tk.b.dark, .swatch .tk.b.dark:where(*), .mb .tk.b.dark { background-image: var(--classic-bb); }
 [data-pieces=carved] .cg-wrap piece.bishop.black { --pc: var(--carved-bb); } [data-set=carved] .tk.b.dark, [data-pieces=carved] .tk.b.dark:not([data-set] *) { background-image: var(--carved-bb); }
 [data-pieces=modern] .cg-wrap piece.bishop.black { --pc: var(--modern-bb); } [data-set=modern] .tk.b.dark, [data-pieces=modern] .tk.b.dark:not([data-set] *) { background-image: var(--modern-bb); }
 [data-pieces=space] .cg-wrap piece.bishop.black { --pc: var(--space-bb); } [data-set=space] .tk.b.dark, [data-pieces=space] .tk.b.dark:not([data-set] *) { background-image: var(--space-bb); }
@@ -89,7 +89,7 @@
 [data-pieces=egypt] .cg-wrap piece.bishop.black { --pc: var(--egypt-bb); } [data-set=egypt] .tk.b.dark, [data-pieces=egypt] .tk.b.dark:not([data-set] *) { background-image: var(--egypt-bb); }
 [data-pieces=deep] .cg-wrap piece.bishop.black { --pc: var(--deep-bb); } [data-set=deep] .tk.b.dark, [data-pieces=deep] .tk.b.dark:not([data-set] *) { background-image: var(--deep-bb); }
 [data-pieces=cats] .cg-wrap piece.bishop.black { --pc: var(--cats-bb); } [data-set=cats] .tk.b.dark, [data-pieces=cats] .tk.b.dark:not([data-set] *) { background-image: var(--cats-bb); }
-.cg-wrap piece.queen.white { --pc: var(--classic-qw); } [data-set=classic] .tk.q.lite, .swatch .tk.q.lite:where(*) { background-image: var(--classic-qw); }
+.cg-wrap piece.queen.white { --pc: var(--classic-qw); } [data-set=classic] .tk.q.lite, .swatch .tk.q.lite:where(*), .mb .tk.q.lite { background-image: var(--classic-qw); }
 [data-pieces=carved] .cg-wrap piece.queen.white { --pc: var(--carved-qw); } [data-set=carved] .tk.q.lite, [data-pieces=carved] .tk.q.lite:not([data-set] *) { background-image: var(--carved-qw); }
 [data-pieces=modern] .cg-wrap piece.queen.white { --pc: var(--modern-qw); } [data-set=modern] .tk.q.lite, [data-pieces=modern] .tk.q.lite:not([data-set] *) { background-image: var(--modern-qw); }
 [data-pieces=space] .cg-wrap piece.queen.white { --pc: var(--space-qw); } [data-set=space] .tk.q.lite, [data-pieces=space] .tk.q.lite:not([data-set] *) { background-image: var(--space-qw); }
@@ -100,7 +100,7 @@
 [data-pieces=egypt] .cg-wrap piece.queen.white { --pc: var(--egypt-qw); } [data-set=egypt] .tk.q.lite, [data-pieces=egypt] .tk.q.lite:not([data-set] *) { background-image: var(--egypt-qw); }
 [data-pieces=deep] .cg-wrap piece.queen.white { --pc: var(--deep-qw); } [data-set=deep] .tk.q.lite, [data-pieces=deep] .tk.q.lite:not([data-set] *) { background-image: var(--deep-qw); }
 [data-pieces=cats] .cg-wrap piece.queen.white { --pc: var(--cats-qw); } [data-set=cats] .tk.q.lite, [data-pieces=cats] .tk.q.lite:not([data-set] *) { background-image: var(--cats-qw); }
-.cg-wrap piece.queen.black { --pc: var(--classic-qb); } [data-set=classic] .tk.q.dark, .swatch .tk.q.dark:where(*) { background-image: var(--classic-qb); }
+.cg-wrap piece.queen.black { --pc: var(--classic-qb); } [data-set=classic] .tk.q.dark, .swatch .tk.q.dark:where(*), .mb .tk.q.dark { background-image: var(--classic-qb); }
 [data-pieces=carved] .cg-wrap piece.queen.black { --pc: var(--carved-qb); } [data-set=carved] .tk.q.dark, [data-pieces=carved] .tk.q.dark:not([data-set] *) { background-image: var(--carved-qb); }
 [data-pieces=modern] .cg-wrap piece.queen.black { --pc: var(--modern-qb); } [data-set=modern] .tk.q.dark, [data-pieces=modern] .tk.q.dark:not([data-set] *) { background-image: var(--modern-qb); }
 [data-pieces=space] .cg-wrap piece.queen.black { --pc: var(--space-qb); } [data-set=space] .tk.q.dark, [data-pieces=space] .tk.q.dark:not([data-set] *) { background-image: var(--space-qb); }
@@ -111,7 +111,7 @@
 [data-pieces=egypt] .cg-wrap piece.queen.black { --pc: var(--egypt-qb); } [data-set=egypt] .tk.q.dark, [data-pieces=egypt] .tk.q.dark:not([data-set] *) { background-image: var(--egypt-qb); }
 [data-pieces=deep] .cg-wrap piece.queen.black { --pc: var(--deep-qb); } [data-set=deep] .tk.q.dark, [data-pieces=deep] .tk.q.dark:not([data-set] *) { background-image: var(--deep-qb); }
 [data-pieces=cats] .cg-wrap piece.queen.black { --pc: var(--cats-qb); } [data-set=cats] .tk.q.dark, [data-pieces=cats] .tk.q.dark:not([data-set] *) { background-image: var(--cats-qb); }
-.cg-wrap piece.king.white { --pc: var(--classic-kw); } [data-set=classic] .tk.k.lite, .swatch .tk.k.lite:where(*) { background-image: var(--classic-kw); }
+.cg-wrap piece.king.white { --pc: var(--classic-kw); } [data-set=classic] .tk.k.lite, .swatch .tk.k.lite:where(*), .mb .tk.k.lite { background-image: var(--classic-kw); }
 [data-pieces=carved] .cg-wrap piece.king.white { --pc: var(--carved-kw); } [data-set=carved] .tk.k.lite, [data-pieces=carved] .tk.k.lite:not([data-set] *) { background-image: var(--carved-kw); }
 [data-pieces=modern] .cg-wrap piece.king.white { --pc: var(--modern-kw); } [data-set=modern] .tk.k.lite, [data-pieces=modern] .tk.k.lite:not([data-set] *) { background-image: var(--modern-kw); }
 [data-pieces=space] .cg-wrap piece.king.white { --pc: var(--space-kw); } [data-set=space] .tk.k.lite, [data-pieces=space] .tk.k.lite:not([data-set] *) { background-image: var(--space-kw); }
@@ -122,7 +122,7 @@
 [data-pieces=egypt] .cg-wrap piece.king.white { --pc: var(--egypt-kw); } [data-set=egypt] .tk.k.lite, [data-pieces=egypt] .tk.k.lite:not([data-set] *) { background-image: var(--egypt-kw); }
 [data-pieces=deep] .cg-wrap piece.king.white { --pc: var(--deep-kw); } [data-set=deep] .tk.k.lite, [data-pieces=deep] .tk.k.lite:not([data-set] *) { background-image: var(--deep-kw); }
 [data-pieces=cats] .cg-wrap piece.king.white { --pc: var(--cats-kw); } [data-set=cats] .tk.k.lite, [data-pieces=cats] .tk.k.lite:not([data-set] *) { background-image: var(--cats-kw); }
-.cg-wrap piece.king.black { --pc: var(--classic-kb); } [data-set=classic] .tk.k.dark, .swatch .tk.k.dark:where(*) { background-image: var(--classic-kb); }
+.cg-wrap piece.king.black { --pc: var(--classic-kb); } [data-set=classic] .tk.k.dark, .swatch .tk.k.dark:where(*), .mb .tk.k.dark { background-image: var(--classic-kb); }
 [data-pieces=carved] .cg-wrap piece.king.black { --pc: var(--carved-kb); } [data-set=carved] .tk.k.dark, [data-pieces=carved] .tk.k.dark:not([data-set] *) { background-image: var(--carved-kb); }
 [data-pieces=modern] .cg-wrap piece.king.black { --pc: var(--modern-kb); } [data-set=modern] .tk.k.dark, [data-pieces=modern] .tk.k.dark:not([data-set] *) { background-image: var(--modern-kb); }
 [data-pieces=space] .cg-wrap piece.king.black { --pc: var(--space-kb); } [data-set=space] .tk.k.dark, [data-pieces=space] .tk.k.dark:not([data-set] *) { background-image: var(--space-kb); }

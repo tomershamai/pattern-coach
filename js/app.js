@@ -1,7 +1,7 @@
 import { Chess } from '../vendor/chess.js';
 import { cleanPgn, PATTERNS, NAME, explain, play, sanLine, resort, RULES_VERSION, uciOf, threatened, flipTurn } from './core.js';
 import { lesson, lessonLine, lessonThreat } from './ideas.js';
-import { h, openModal, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts, mini, stopwatch, lastMove, marks, undone, drop, MISSED, glyph, moving, setMotion, setWords, fewer, flash, cheer, note as msgBox } from './ui.js';
+import { h, sure, openModal, plural, date, toast, show, board, after, sq2, demo, judge, lineTab, fromEvent, showFit, talk, acts, mini, stopwatch, lastMove, marks, undone, drop, MISSED, glyph, moving, setMotion, setWords, fewer, flash, cheer, note as msgBox } from './ui.js';
 import { recall, remember, report } from './remember.js';
 import { loadBook, playHome, playFrom, leavePlay, wonGames, playWon } from './play.js';
 import { BOTS } from './bot.js';
@@ -32,7 +32,7 @@ import { loadLibrary, buildSession, grade, fetchLichess, trainable, JUDGED } fro
 
 const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav');
 const S = { store: null, user: '', games: [], items: [], library: [], focus: {}, set: {}, news: [], job: null, error: '', view: 'home' };
-const VERSION = 45;
+const VERSION = 46;
 const DEFAULTS = { words: 'short', classes: ['rapid', 'blitz', 'daily'], target: 30, level: 700, partner: 'auto', strict: 'normal', strictOpen: 'calm', plan: 'short' };
 
 // ---------- small helpers ----------
@@ -547,7 +547,7 @@ function settings() {
     h('section', { class: 'set' }, h('h2', {}, 'Which games to use'), Object.entries(names).map(([k, t]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.set.classes.includes(k), disabled: !!S.job, onchange: async e => { const c = new Set(S.set.classes); e.target.checked ? c.add(k) : c.delete(k); if (!c.size) { e.target.checked = true; return toast('Keep at least one type.'); } S.set.classes = [...c]; await S.store.set('settings', S.set); toast('Saved. Get new games from the Focus tab.'); } }), t)), h('p', { class: 'small quiet' }, 'Bullet games are off at first, because many mistakes there happen only because you must play fast.')),
     h('section', { class: 'set' }, h('h2', {}, 'Add games from a file'), h('p', { class: 'small quiet' }, "Use this if the app can't reach Chess.com. Download your games from Chess.com as a PGN file, then choose that file here."), pgn, h('button', { disabled: !!S.job, onclick: () => pgn.click() }, 'Choose PGN file')),
     h('section', { class: 'set' }, h('h2', {}, 'Backup'), h('p', { class: 'small quiet' }, 'A backup file holds everything, also your checked games. If you restore it, it replaces all progress on that device.'), bak, h('div', { class: 'row' }, h('button', { onclick: async () => { const u = URL.createObjectURL(new Blob([JSON.stringify(await S.store.backup())], { type: 'application/json' })); h('a', { href: u, download: `pattern-coach-${S.user}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000); } }, 'Save backup'), h('button', { onclick: () => bak.click() }, 'Restore backup'))),
-    h('section', { class: 'set' }, h('h2', {}, 'Start over'), h('button', { class: 'danger', disabled: !!S.job, onclick: async () => { if (!confirm(`Delete all games and progress for ${S.user} on this device?`)) return; await S.store.clear(); await openUser(S.user); go('home'); } }, 'Delete everything on this device')),
+    h('section', { class: 'set' }, h('h2', {}, 'Start over'), h('button', { class: 'danger', disabled: !!S.job, onclick: e => sure(e.currentTarget, { ask: `Delete all games and progress for ${S.user} on this device? You cannot undo this.`, no: 'Keep everything', yes: 'Delete', act: async () => { await S.store.clear(); await openUser(S.user); go('home'); } }) }, 'Delete everything on this device')),
     h('section', { class: 'set small quiet' }, h('p', {}, 'The chess computer Stockfish finds your mistakes. The app names them with fixed rules, so sometimes a name can be wrong. The puzzles come from the public Lichess database. This app does not belong to Chess.com or Lichess.'), h('p', {}, `Saved-data check: ${report()}`), h('p', {}, h('a', { href: 'LICENSES.txt' }, 'Licences')))));
 }
 

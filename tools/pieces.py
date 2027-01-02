@@ -201,7 +201,7 @@ cb = open('css/chessground.cburnett.css').read(); pics = []; out = "/* Made by t
 for n in KEY:
     for col, t in (('white', 'lite'), ('black', 'dark')):
         base = re.search(r'piece\.%s\.%s\s*\{\s*background-image:\s*(url\((["\']?).*?\2\))' % (n, col), cb, re.S)[1]; k = KEY[n] + col[0]
-        pics.append(f'--classic-{k}: {base};'); out += f'.cg-wrap piece.{n}.{col} {{ --pc: var(--classic-{k}); }} [data-set=classic] .tk.{KEY[n]}.{t}, .swatch .tk.{KEY[n]}.{t}:where(*) {{ background-image: var(--classic-{k}); }}\n'
+        pics.append(f'--classic-{k}: {base};'); out += f'.cg-wrap piece.{n}.{col} {{ --pc: var(--classic-{k}); }} [data-set=classic] .tk.{KEY[n]}.{t}, .swatch .tk.{KEY[n]}.{t}:where(*), .mb .tk.{KEY[n]}.{t} {{ background-image: var(--classic-{k}); }}\n'
         for sid, fn in SETS.items():
             pics.append(f'--{sid}-{k}: {url(fn(n, col), "0 0 45 45" if sid == "cats" else "1.5 .4 42 42")};' if fn else f'--{sid}-{k}: url(../img/{sid}/{k}.webp);')
             out += f'[data-pieces={sid}] .cg-wrap piece.{n}.{col} {{ --pc: var(--{sid}-{k}); }} [data-set={sid}] .tk.{KEY[n]}.{t}, [data-pieces={sid}] .tk.{KEY[n]}.{t}:not([data-set] *) {{ background-image: var(--{sid}-{k}); }}\n'
